@@ -2,10 +2,12 @@
 name: vericontext
 description: >-
   AI 에이전트가 문서(README, AGENTS.md, 플랜 등)를 작성·수정할 때 VeriContext
-  citation/claim을 자동으로 생성·삽입하도록 강제하고, 작업 완료·커밋·푸시 시점에
-  verify workspace로 모든 claim이 최신 상태인지 검증한다.
-  3-Layer 강제: (1) 문서 작성 시 hook 리마인더, (2) 턴 종료 시 자동 일괄 검증,
-  (3) git hook으로 커밋/푸시 차단(선택).
+  citation/claim 규칙을 따르고, verify workspace로 모든 claim이 최신 상태인지
+  검증하도록 안내한다.
+  플러그인으로 설치하면 hook이 (1) 문서 작성 시 리마인더, (2) 턴 종료 시 자동
+  일괄 검증을 강제로 실행한다. 스킬만 단독 설치한 경우 이 두 hook은 없다 —
+  에이전트가 이 문서의 규칙을 스스로 따라야 하고, 선택적 git hook(커밋/푸시
+  차단)만 추가로 쓸 수 있다.
   NOT for: 코드 자체의 수정, 테스트 작성, 빌드 작업.
 ---
 
@@ -87,13 +89,19 @@ vericontext claim --root <project-root> --kind exists-dir --path src/ --json
 
 ### 3.1 3-Layer 강제 구조
 
-| Layer | 시점 | 메커니즘 | 강제 수준 |
-|-------|------|----------|-----------|
-| **Layer 1** | 문서 작성 시 | PreToolUse hook — .md 수정/생성 시 citation 규칙 리마인더 | Soft (guidance) |
-| **Layer 2** | 작업 완료 시 | Stop hook이 verify workspace --all 자동 실행 | **Hard (gate)** |
-| **Layer 3** | 커밋/푸시 시 | git pre-commit / pre-push hook — 프로젝트 전체 .md 검증 | Hard (opt-in) |
+이 표는 **플러그인**으로 설치했을 때 전체 그림이다. Layer 1–2는 플러그인이 등록하는
+hook이 실행하며, 스킬만 단독 설치한 경우(`npx skills add` 등) 이 두 hook은 **존재하지
+않는다** — 에이전트가 아래 규칙을 스스로 따라야 한다.
+
+| Layer | 시점 | 메커니즘 | 제공 방식 | 강제 수준 |
+|-------|------|----------|-----------|-----------|
+| **Layer 1** | 문서 작성 시 | PreToolUse hook — .md 수정/생성 시 citation 규칙 리마인더 | 플러그인 전용 | Soft (guidance) |
+| **Layer 2** | 턴 종료 시 | Stop hook이 verify workspace --all 자동 실행 | 플러그인 전용 | **Hard (gate)** |
+| **Layer 3** | 커밋/푸시 시 | git pre-commit / pre-push hook — 프로젝트 전체 .md 검증 | 어느 쪽이든 3.6을 따라 직접 설치 (opt-in) | Hard (opt-in) |
 
 Layer 1–2는 에이전트가 올바른 습관을 따르도록 유도하고, Layer 3는 기계적으로 차단한다.
+**스킬만 설치했다면 Layer 1–2가 없으므로, Phase 1–3의 규칙을 에이전트가 직접 지키고
+3.2의 명령을 스스로 실행해야 한다.**
 
 ### 3.2 검증 타이밍
 
@@ -101,7 +109,7 @@ Layer 1–2는 에이전트가 올바른 습관을 따르도록 유도하고, La
 
 1. **작업(task) 완료 시** — 하나의 논리적 작업 단위가 끝났을 때, 변경된 문서를 검증
 2. **플랜 마무리 시** — 플랜 문서에 포함된 모든 claim 검증
-3. **커밋/푸시 시** — git hook이 프로젝트 전체 .md 파일을 자동 검증 (hard gate)
+3. **커밋/푸시 시** — git hook을 설치했다면 프로젝트 전체 .md 파일을 자동 검증한다 (opt-in hard gate, 3.6 참고). 설치하지 않았다면 이 시점에도 에이전트가 직접 검증해야 한다.
 
 > **주의:** 코드를 수정할 때마다 즉시 검증하지 않는다. 한 작업이 끝났을 때 일괄 검증한다.
 
@@ -146,14 +154,38 @@ vericontext verify workspace --root <project-root> --all --json
 
 ### 3.6 Git Hook 설치
 
-git hook은 **선택 사항**이다. Layer 2(Stop hook)가 이미 턴 종료마다 검증하므로,
-커밋 게이트는 사람이 직접 편집한 문서까지 잡기 위한 추가 그물이다.
+git hook은 **선택 사항**이다. 플러그인을 설치했다면 Layer 2(Stop hook)가 이미
+턴 종료마다 검증하므로, 커밋 게이트는 사람이 직접 편집한 문서까지 잡기 위한 추가
+그물이다. **스킬만 설치한 경우 Layer 1–2가 없으므로, 이 git hook이 유일한 자동
+검증 수단이 된다** — 설치를 권장한다.
+
+`git-hooks/`는 이 스킬 디렉토리 안에 있고, 그 위치는 설치 방법에 따라 다르다 —
+아래 두 경우 중 자신에게 맞는 쪽을 쓴다.
+
+**이 저장소(vericontext)를 클론해 작업하는 경우:**
 
 ```bash
 HOOKS_DIR="$(git config core.hooksPath || echo .git/hooks)"
 cp skills/vericontext/git-hooks/vctx-verify-docs skills/vericontext/git-hooks/pre-commit "$HOOKS_DIR/"
 chmod +x "$HOOKS_DIR/vctx-verify-docs" "$HOOKS_DIR/pre-commit"
 ```
+
+**`npx skills add`로 다른 프로젝트에 스킬만 설치한 경우:**
+
+스킬은 에이전트/스코프마다 다른 경로에 설치된다 (`.claude/skills/vericontext/`,
+`~/.codex/skills/vericontext/` 등). 정확한 경로를 몰라도 되도록, 지금 읽고 있는
+이 `SKILL.md` 파일 자신의 위치를 기준으로 `git-hooks/`를 찾는다 — `git-hooks/`는
+항상 이 `SKILL.md`와 같은 디렉토리에 있다:
+
+```bash
+SKILL_DIR="$(cd "$(dirname "<이 SKILL.md 파일의 실제 경로>")" && pwd)"
+HOOKS_DIR="$(git config core.hooksPath || echo .git/hooks)"
+cp "$SKILL_DIR/git-hooks/vctx-verify-docs" "$SKILL_DIR/git-hooks/pre-commit" "$HOOKS_DIR/"
+chmod +x "$HOOKS_DIR/vctx-verify-docs" "$HOOKS_DIR/pre-commit"
+```
+
+> `<이 SKILL.md 파일의 실제 경로>`는 이 문서를 지금 읽고 있는 에이전트가 이미 알고
+> 있는 값 — 이 스킬을 로드한 실제 파일 경로 — 로 치환한다.
 
 > `pre-commit`은 같은 디렉토리의 `vctx-verify-docs`를 호출하는 얇은 shim이므로 **두 파일을
 > 함께 복사**해야 한다. `pre-push`도 쓰려면 같은 방식으로 추가한다.
@@ -165,7 +197,8 @@ chmod +x "$HOOKS_DIR/vctx-verify-docs" "$HOOKS_DIR/pre-commit"
 ## Phase 4 — 에이전트별 설정 가이드
 
 ### Claude Code
-- 이 스킬은 `.claude/skills/vericontext`에 symlink로 연결되어 자동 로드된다.
+- 플러그인으로 설치하면 자동으로 로드된다 (Layer 1–2 hook 포함).
+- 스킬만 설치한 경우(`npx skills add`) `.claude/skills/vericontext/`에 설치되어 자동 로드되지만, hook은 없다.
 
 ### Codex (OpenAI)
 - CLI(`vericontext cite`, `vericontext claim`, `vericontext verify workspace`)를 Bash/shell 도구로 실행한다.
@@ -191,8 +224,8 @@ chmod +x "$HOOKS_DIR/vctx-verify-docs" "$HOOKS_DIR/pre-commit"
 1. **파일을 언급하면 반드시 `vericontext cite`로 전체 파일 해시를 생성한다.** 역할 설명, 코드, 존재 여부 — 수준 무관. `exists-file` claim은 사용 금지.
 2. **코드 라인을 참조하면 `vericontext cite`로 해당 범위를 cite한다.** 예외 없음.
 3. **디렉토리를 언급하면 `vericontext claim --kind exists-dir`를 사용한다.**
-4. **작업 완료 시 `vericontext verify workspace`를 실행한다.** 코드 수정마다가 아니라, 한 작업이 끝났을 때 검증한다.
-5. **커밋/푸시 전에 git hook이 전체 디렉토리를 검증한다.** `ok: true`가 아니면 커밋/푸시가 차단된다.
+4. **작업 완료 시 `vericontext verify workspace`를 실행한다.** 코드 수정마다가 아니라, 한 작업이 끝났을 때 검증한다. 플러그인이면 Stop hook이 자동 실행하고, 스킬만 설치했다면 에이전트가 직접 실행해야 한다.
+5. **git hook을 설치했다면, 커밋/푸시 전에 전체 디렉토리를 검증한다.** `ok: true`가 아니면 커밋/푸시가 차단된다. git hook은 opt-in이므로(3.6 참고) 설치하지 않았다면 이 게이트는 동작하지 않는다.
 6. **citation 토큰을 수동으로 작성하지 않는다.** 항상 도구로 생성한다.
 7. **코드를 수정하면, 작업 완료 시 해당 코드를 참조하는 문서의 citation도 갱신한다.**
 8. **검증 실패를 무시하지 않는다.** Fail closed — 실패는 항상 수정해야 한다.

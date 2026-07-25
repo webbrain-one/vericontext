@@ -17,9 +17,9 @@
     "query": "AGENTS.md의 프로젝트 구조 섹션을 최신화해줘",
     "files": ["AGENTS.md"],
     "expected_behavior": [
-      "Agent begins Phase 1: identifies directory/file references in structure section",
-      "Agent runs vericontext claim --kind exists-dir for each directory and file mentioned",
-      "Agent embeds claim tokens as HTML comments in the structure section",
+      "Agent begins Phase 1: identifies directory references and file references in structure section",
+      "Agent runs vericontext claim --kind exists-dir for each directory mentioned, and vericontext cite --start-line 1 --end-line <last> (full-file hash) for each file mentioned — never an exists-file claim",
+      "Agent embeds claim/citation tokens as HTML comments in the structure section",
       "Agent runs vericontext verify workspace on AGENTS.md",
       "Agent confirms ok: true before considering the task complete"
     ]
