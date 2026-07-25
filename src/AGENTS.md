@@ -38,8 +38,8 @@ src/
 | Task | File(s) | Key Constraints |
 |------|---------|-----------------|
 | Add a CLI command or option | `src/cli.ts` | Keep the handler thin; delegate to a feature module. Use `withRootAndJson` for consistent `--root`/`--json` flags. | <!-- [[vctx:src/cli.ts#L30-L123@7dfbbf3a]] --> |
-| Add or modify error reasons | `src/types.ts` | Add to the `ErrorReason` union. Update related result interfaces if needed. | <!-- [[vctx:src/types.ts#L1-L15@8c493a69]] --> |
-| Add or modify result types | `src/types.ts` | Follow the `{ ok: true, ... } | { ok: false, reason }` discriminated union pattern. | <!-- [[vctx:src/types.ts#L36-L53@ef0400fb]] --> |
+| Add or modify error reasons | `src/types.ts` | Add to the `ErrorReason` union. Update related result interfaces if needed. | <!-- [[vctx:src/types.ts#L1-L16@0a4e9d5a]] --> |
+| Add or modify result types | `src/types.ts` | Follow the `{ ok: true, ... } | { ok: false, reason }` discriminated union pattern. | <!-- [[vctx:src/types.ts#L37-L54@ef0400fb]] --> |
 | Change path resolution or safety | `src/core/pathing.ts` | The `resolveUnderRoot` function is the security boundary. Never allow absolute paths or `..` escapes. | <!-- [[vctx:src/core/pathing.ts#L20-L44@1d752a72]] --> |
 | Change file reading or hashing | `src/core/file.ts` | Must stay deterministic: strict UTF-8 decoding, `\r\n`/`\r` normalized to `\n`, SHA-256 on canonical text. | <!-- [[vctx:src/core/file.ts#L23-L59@0435973c]] --> |
 | Change citation token format | `src/cite/citation.ts` | The `CITATION_REGEX`, `renderCitation`, and `parseCitations` must all stay in sync. | <!-- [[vctx:src/cite/citation.ts#L18-L35@1a54ae9a]] --> |
@@ -62,7 +62,7 @@ These invariants must be preserved across all changes:
    <!-- [[vctx:src/core/file.ts#L17-L21@73baff6c]] -->
 
 3. **Result-type error handling** -- domain functions return `{ ok: false, reason: ErrorReason }` rather than throwing exceptions. The `ErrorReason` type in `types.ts` is the single source of truth for all failure reasons.
-   <!-- [[vctx:src/types.ts#L1-L15@8c493a69]] -->
+   <!-- [[vctx:src/types.ts#L1-L16@0a4e9d5a]] -->
 
 4. **Hash8 display, full generation** -- citation tokens embed only the first 8 hex characters of the SHA-256 digest, but the full 64-character digest is always computed and available in the generation result.
    <!-- [[vctx:src/core/file.ts#L62-L88@bae49b2e]] -->
@@ -124,10 +124,10 @@ Regex: `STRUCTURE_REGEX` in `cite/claim.ts`
 | File | Lines | Purpose |
 |------|-------|---------|
 | `src/cli.ts` | 129 | CLI entry point with `cite`, `claim`, `verify workspace`, `mcp` commands | <!-- [[vctx:src/cli.ts#L1-L129@d4b9cf34]] --> |
-| `src/types.ts` | 72 | `ErrorReason`, `StructureKind`, `VerifyKind`, result interfaces | <!-- [[vctx:src/types.ts#L1-L72@300568f0]] --> |
+| `src/types.ts` | 73 | `ErrorReason`, `StructureKind`, `VerifyKind`, result interfaces | <!-- [[vctx:src/types.ts#L1-L73@1b30a2fa]] --> |
 | `src/core/file.ts` | 88 | `normalizeEol`, `readCanonicalText`, `hashSha256Hex`, `hashLineSpan` | <!-- [[vctx:src/core/file.ts#L1-L88@b703d4c1]] --> |
 | `src/core/pathing.ts` | 44 | `normalizePathForClaim`, `resolveUnderRoot` | <!-- [[vctx:src/core/pathing.ts#L1-L44@67843fbe]] --> |
 | `src/cite/citation.ts` | 91 | `CITATION_REGEX`, `renderCitation`, `parseCitations`, `generateCitation`, `verifyCitation` | <!-- [[vctx:src/cite/citation.ts#L1-L91@2f499224]] --> |
 | `src/cite/claim.ts` | 86 | `STRUCTURE_REGEX`, `parseStructureClaims`, `renderStructureClaim`, `generateStructureClaim`, `verifyStructureKind` | <!-- [[vctx:src/cite/claim.ts#L1-L86@767ec677]] --> |
 | `src/mcp/server.ts` | 74 | `textJson`, `runMcpServer` registering `vctx_cite`, `vctx_claim`, `vctx_verify_workspace` | <!-- [[vctx:src/mcp/server.ts#L1-L74@649772e7]] --> |
-| `src/verify/workspace.ts` | 159 | `readVerifyText`, `verifyWorkspace`, `verifyWorkspaceAll` | <!-- [[vctx:src/verify/workspace.ts#L1-L159@33162bc4]] --> |
+| `src/verify/workspace.ts` | 179 | `readVerifyText`, `verifyWorkspace`, `verifyWorkspaceAll` | <!-- [[vctx:src/verify/workspace.ts#L1-L179@8f5640a2]] --> |

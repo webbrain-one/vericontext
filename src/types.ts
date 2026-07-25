@@ -12,7 +12,8 @@ export type ErrorReason =
   | "missing"
   | "not_file"
   | "not_dir"
-  | "invalid_input";
+  | "invalid_input"
+  | "unreadable";
 
 export type StructureKind = "exists" | "exists-file" | "exists-dir" | "missing";
 

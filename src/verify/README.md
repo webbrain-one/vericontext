@@ -14,36 +14,41 @@ This module contains two source files that work together:
 ### scan.ts
 
 <!-- [[vctx-exists-file:src/verify/scan.ts]] -->
-<!-- [[vctx:src/verify/scan.ts#L1-L138@22d3d070]] -->
+<!-- [[vctx:src/verify/scan.ts#L1-L193@b9ad0ab4]] -->
 
 Provides workspace-level document discovery. It exports:
 
 - **`SCAN_EXCLUDED_DIRS`** -- a `Set` of directory names (`node_modules`, `.git`, `dist`, `build`, `coverage`) excluded from **both** discovery modes.
-  <!-- [[vctx:src/verify/scan.ts#L8-L8@486d9776]] -->
+  <!-- [[vctx:src/verify/scan.ts#L10-L10@486d9776]] -->
 - **`VCTX_TOKEN_PREFIX`** -- the string `"[[vctx"` used to identify VCC tokens in text.
-  <!-- [[vctx:src/verify/scan.ts#L10-L10@54664947]] -->
-- **`findVctxDocuments(root: string)`** -- returns a sorted array of relative paths (with forward slashes) to all `.md` files containing VCC tokens, choosing one of two discovery modes per call.
-  <!-- [[vctx:src/verify/scan.ts#L122-L138@f15f0055]] -->
+  <!-- [[vctx:src/verify/scan.ts#L12-L12@54664947]] -->
+- **`UnreadablePath`** and **`ScanResult`** -- a path this scan was asked to check (a directory it descended into, or a file git's index says is tracked) but could not actually read, as opposed to one it chose not to read (a symlink, a non-`.md` file); `ScanResult` pairs the found document paths with the list of these.
+  <!-- [[vctx:src/verify/scan.ts#L14-L21@5b4f2dab]] -->
+  <!-- [[vctx:src/verify/scan.ts#L23-L26@92b8350e]] -->
+- **`scanVctxDocuments(root: string)`** -- the real discovery function: returns a `ScanResult`, choosing one of two discovery modes per call and reporting every unreadable path it hits along the way. `verifyWorkspaceAll` calls this, not `findVctxDocuments`, specifically so an unreadable subtree becomes a real failure instead of vanishing into "nothing to check".
+- **`findVctxDocuments(root: string)`** -- a thin wrapper kept for callers that only want the sorted array of relative paths (with forward slashes) and have no way to act on scan-level failures; it discards the `unreadable` list `scanVctxDocuments` produces.
+  <!-- [[vctx:src/verify/scan.ts#L166-L192@7d32fce4]] -->
 
 **Discovery has two modes:**
 
 1. **Git mode.** `listGitCandidates` runs `git -C <root> ls-files --cached --others --exclude-standard -z -- "*.md"`, which lists every `.md` path git considers part of the project: tracked files plus untracked files that are not gitignored. This is why a brand-new, not-yet-committed document is still verified before it is ever staged, while anything a project's own `.gitignore` excludes -- build output, local scratch, agent-tooling planning notes, or whatever else a given repository chooses to ignore -- is excluded the same way git itself already excludes it. Output is NUL (`-z`) delimited and split on `\0`, so paths containing spaces or shell metacharacters survive intact; this does *not* cover non-UTF-8 filenames -- `execFile` hands back the subprocess output already decoded as a UTF-8 string, so invalid byte sequences become replacement characters, and the `lstat` that follows silently misses the real path. The candidate list is then filtered through `hasExcludedDirSegment`, which checks every directory segment of a path against `SCAN_EXCLUDED_DIRS` (so both `dist/a.md` and `pkg/dist/a.md` match on `dist`) -- so a file tracked under `dist/`, `build/`, or `coverage/` is excluded here exactly as the walk fallback would exclude it, on top of whatever `.gitignore` already excluded.
-   <!-- [[vctx:src/verify/scan.ts#L12-L19@ee37ba8c]] -->
-   <!-- [[vctx:src/verify/scan.ts#L74-L88@0e83f999]] -->
+   <!-- [[vctx:src/verify/scan.ts#L28-L35@ee37ba8c]] -->
+   <!-- [[vctx:src/verify/scan.ts#L100-L114@0e83f999]] -->
+   A path git lists that `lstat` or `readFile` then fails on -- removed from the working tree since it was staged, or permission denied -- is reported as unreadable rather than silently dropped from the result; a tracked symlink is still skipped silently, the same deliberate-skip reasoning the walk uses below.
 2. **Filesystem-walk fallback.** `findVctxDocuments` falls back to the recursive walk whenever `listGitCandidates` returns `undefined` -- `root` is not inside a git work tree, `git` is not installed, or the command failed for any other reason.
-   <!-- [[vctx:src/verify/scan.ts#L122-L138@f15f0055]] -->
+   <!-- [[vctx:src/verify/scan.ts#L166-L192@7d32fce4]] -->
    The walk itself applies `SCAN_EXCLUDED_DIRS` directly during traversal, the same five directories git mode's candidate filter also excludes.
-   <!-- [[vctx:src/verify/scan.ts#L21-L61@599e992a]] -->
-   Because both modes exclude that same set, and git mode additionally excludes whatever `.gitignore` covers, the walk is a strict superset of git mode: falling back can only ever surface more documents, never fewer.
+   <!-- [[vctx:src/verify/scan.ts#L37-L87@a839e33d]] -->
+   Because both modes exclude that same set, and git mode additionally excludes whatever `.gitignore` covers, the walk is a strict superset of git mode: falling back can only ever surface more documents, never fewer. A directory the walk cannot `readdir` at all -- including the very first call, when `root` itself is unreadable -- and a `.md` file the walk can see but cannot `readFile` are both reported as unreadable for the same reason git mode's are: something this scan was told to check and could not, not something it chose to skip.
 
-Both modes converge on the same finishing checks before a path is reported: symlinks are skipped for determinism (the walk's traversal checks `entry.isSymbolicLink()` inline; git mode re-`lstat`s each candidate itself, since `git ls-files` also lists tracked symlinks), a candidate is kept only if reading it turns up `VCTX_TOKEN_PREFIX`, and paths are normalized to forward slashes. A caller cannot tell which mode ran except by which files appear.
-<!-- [[vctx:src/verify/scan.ts#L21-L61@599e992a]] -->
-<!-- [[vctx:src/verify/scan.ts#L90-L120@15f845d9]] -->
+Both modes converge on the same finishing checks before a path is reported: symlinks are skipped for determinism (the walk's traversal checks `entry.isSymbolicLink()` inline; git mode re-`lstat`s each candidate itself, since `git ls-files` also lists tracked symlinks), a candidate is kept only if reading it turns up `VCTX_TOKEN_PREFIX`, and paths are normalized to forward slashes. A caller cannot tell which mode ran except by which files appear -- and, now, cannot tell which mode reported an unreadable path except by inspecting the entries `verifyWorkspaceAll` folds into `docs`, either.
+<!-- [[vctx:src/verify/scan.ts#L37-L87@a839e33d]] -->
+<!-- [[vctx:src/verify/scan.ts#L116-L160@526250ec]] -->
 
 ### workspace.ts
 
 <!-- [[vctx-exists-file:src/verify/workspace.ts]] -->
-<!-- [[vctx:src/verify/workspace.ts#L1-L159@33162bc4]] -->
+<!-- [[vctx:src/verify/workspace.ts#L1-L179@8f5640a2]] -->
 
 The document-level verification engine. It exports three public functions:
 
@@ -95,40 +100,55 @@ After processing every token the function aggregates results into a
 
 #### `verifyWorkspaceAll(root: string)`
 
-<!-- [[vctx:src/verify/workspace.ts#L108-L158@2f31914f]] -->
+<!-- [[vctx:src/verify/workspace.ts#L98-L179@d0e4d8c1]] -->
 
-Whole-workspace verification. Before anything is scanned, `root` itself is checked with
-`fs.stat`: a root that does not exist fails with `file_missing`; a root that exists but is
-not a directory (a file passed by mistake, for instance) fails with `not_dir`. Both are
+Whole-workspace verification, in two layers -- this citation covers both, since the second
+sentence below is about the helper the first sentence names, `statRoot`, not about
+`verifyWorkspaceAll`'s own body alone. Before anything is scanned, `root` itself is checked
+with `fs.stat`: a root that does not exist fails with `file_missing`; a root that exists but
+is not a directory (a file passed by mistake, for instance) fails with `not_dir`. Both are
 reported through the same object, with a top-level `reason` field alongside `ok: false` --
-this is the caller's job to earn `ok: true`, not the scan's: `findVctxDocuments` (and the
-git/walk scan underneath it) reasonably treats an unreadable or nonexistent root as "found
-nothing" for its own narrower purpose, but that must not be read upward as "nothing to
-check, so nothing failed." A `--root` that is merely a valid, empty directory is a
-different, legitimate case -- `ok: true` with `docs_total: 0` -- and must not be conflated
-with the root being unusable.
+this is the caller's job to earn `ok: true`, not the scan's.
 
-Only once that check passes does it discover all `.md` files carrying VCC tokens via
-`findVctxDocuments` from `src/verify/scan.ts`, then verify each one in sequence by calling
-`verifyWorkspace`. Aggregates per-document results into a `VerifyAllResult`.
+That first check only establishes that `root` *exists and is a directory* -- it does not,
+and on POSIX cannot cheaply, establish that `root` is *readable*: `stat` only needs search
+permission on the parent path components, not read permission on `root` itself. The harder
+half -- can this, and everything under it, actually be enumerated -- is `scanVctxDocuments`'s
+job (see `scan.ts` above): every `readdir`, `lstat`, or `readFile` it cannot complete,
+including on `root` itself, is reported as an `UnreadablePath` rather than silently treated
+as "nothing here." `verifyWorkspaceAll` folds each of those into `docs` as an ordinary
+per-document failure (`ok: false`, `reason: "unreadable"`) using the same
+`VerifyAllDocResult` shape a document that failed to read uses -- not a separate mechanism.
+"Cannot check" must count against `ok` exactly the way a failed claim does, or a normal-looking
+repository with one unreadable subtree would report all-clear while silently skipping
+everything inside it. A `--root` that is merely a valid, readable, empty directory is a
+different, legitimate case -- `ok: true` with `docs_total: 0` -- and must not be conflated
+with any of the above.
+
+Only once the root-existence check passes does it discover all `.md` files carrying VCC
+tokens via `scanVctxDocuments` from `src/verify/scan.ts`, then verify each discovered path in
+sequence by calling `verifyWorkspace`. Aggregates per-document results, plus the unreadable
+paths just described, into a `VerifyAllResult`.
 
 Returns an object with these fields:
 
 | Field | Meaning |
 |-------|---------|
-| `ok` | `true` only when the root itself was usable *and* every document's claims passed; `false` if the root could not be verified at all, or if any document has failures |
-| `reason` | Present only when `ok` is `false` because the root itself could not be checked (`file_missing` or `not_dir`); absent otherwise, including when `ok` is `false` due to a document-level failure |
-| `docs_total` | Number of documents found with vctx tokens (`0` when the root could not be checked at all) |
+| `ok` | `true` only when the root itself was usable, every path this scan touched was readable, *and* every document's claims passed; `false` if the root could not be verified at all, if any path could not be read, or if any document has failures |
+| `reason` | Present only when `ok` is `false` because the root itself could not be checked (`file_missing` or `not_dir`); absent otherwise, including when `ok` is `false` due to a document-level or unreadable-path failure |
+| `docs_total` | Number of entries in `docs` -- documents found with vctx tokens plus any unreadable paths reported (`0` when the root itself could not be checked at all) |
 | `docs_ok` | Number of documents that verified clean |
-| `docs_failed` | Number of documents that did not verify clean (either due to failed claims or inability to read the document; see `reason` field in per-document results for the latter) |
-| `docs` | Array of per-document result objects, each carrying `path`, `ok`, `total`, `ok_count`, `fail_count`, `results`, and optional `reason` (populated when the document could not be read at all) |
+| `docs_failed` | Number of documents that did not verify clean (failed claims, inability to read the document, or an unreadable path the scan could not check at all; see `reason` field in per-document results) |
+| `docs` | Array of per-document result objects, each carrying `path`, `ok`, `total`, `ok_count`, `fail_count`, `results`, and optional `reason` (populated when the document -- or, for an unreadable path, the path itself -- could not be read at all) |
 
-**Critical:** The `ok` field **must be serialized first** in the returned object, in every branch -- both the early root-check failure and the normal aggregate return. An end-of-turn agent hook detects success by testing whether the JSON output *starts with* the string `{"ok":true`, and failure by `{"ok":false`. A substring search for `"ok":true` would false-positive on a passing per-document object inside a failing run. This key ordering comes directly from the construction order of each return statement's object literal in `verifyWorkspaceAll`:
-<!-- [[vctx:src/verify/workspace.ts#L152-L158@07c8a212]] -->
+**Critical:** The `ok` field **must be serialized first** in the returned object, in every branch -- both the early root-check failure and the normal aggregate return. An end-of-turn agent hook detects success by testing whether the JSON output *starts with* the string `{"ok":true`, and failure by `{"ok":false`. A substring search for `"ok":true` would false-positive on a passing per-document object inside a failing run. This key ordering comes directly from the construction order of each return statement's object literal in `verifyWorkspaceAll` -- the early root-check failure:
+<!-- [[vctx:src/verify/workspace.ts#L113-L122@e94b24df]] -->
+and the normal aggregate return:
+<!-- [[vctx:src/verify/workspace.ts#L172-L178@07c8a212]] -->
 Both directions of that prefix contract are guarded by dedicated vitest cases. One builds a workspace containing a failing document and asserts the serialized JSON starts with `{"ok":false`:
-<!-- [[vctx:tests/verify-scan.test.ts#L127-L135@2364da6b]] -->
+<!-- [[vctx:tests/verify-scan.test.ts#L132-L140@2364da6b]] -->
 the other builds an all-passing workspace and asserts it starts with `{"ok":true` — the direction the hook's success path actually depends on:
-<!-- [[vctx:tests/verify-scan.test.ts#L137-L144@2ec52cfe]] -->
+<!-- [[vctx:tests/verify-scan.test.ts#L142-L149@2ec52cfe]] -->
 Reordering the literal's keys makes both assertions fail loudly, not silently — each test exists precisely to catch a regression in its half of the contract. The gate can only go silently dead for a given direction if that direction's guarding test is itself deleted, skipped, or weakened.
 
 #### `VerifyInput` interface
@@ -154,6 +174,12 @@ interface VerifyInput {
   directory fails with `not_dir` -- both before any document is scanned. A valid,
   readable root with zero matching documents remains `ok: true`; that is a clean result,
   not a failure to be confused with the two above.
+- A path this tool was told to check and could not read -- an unreadable directory
+  anywhere in the tree (including the root itself, once past the `file_missing`/`not_dir`
+  check above), a `.md` file the walk can see but cannot read, or a path git's index lists
+  that no longer exists or cannot be read on disk -- is reported as `reason: "unreadable"`
+  and fails the run, the same as a document with a broken claim. Skipping a symlink is a
+  deliberate choice, not a failed read, and stays silent either way.
 
 ## Module boundaries
 

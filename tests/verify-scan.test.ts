@@ -11,6 +11,11 @@ function git(dir: string, args: string[]): void {
   execFileSync("git", ["-C", dir, ...args], { stdio: "ignore" });
 }
 
+// chmod-based unreadability has no effect when running as root (root bypasses POSIX
+// permission checks entirely), so those tests would pass vacuously in a root-run CI
+// container. Skip rather than false-negative silently.
+const isRoot = process.getuid?.() === 0;
+
 async function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "vcc-scan-test-"));
   try {
@@ -175,6 +180,85 @@ describe("verifyWorkspaceAll", () => {
   it("serializes a file_missing failure with ok first, then reason", async () => {
     const json = JSON.stringify(await verifyWorkspaceAll("/definitely/not/a/real/vcc-root-xyz"));
     expect(json.startsWith('{"ok":false,"reason":"file_missing"')).toBe(true);
+  });
+
+  // "Cannot check" vs "nothing to check": a root that exists and is a directory (so it
+  // passes statRoot) but cannot actually be enumerated must still fail, not report the
+  // silence from an unreadable subtree as a clean run.
+  it.skipIf(isRoot)("fails when the root itself exists but cannot be read", async () => {
+    await withTempDir(async (dir) => {
+      await fs.chmod(dir, 0o000);
+      try {
+        const result = await verifyWorkspaceAll(dir);
+        expect(result.ok).toBe(false);
+        expect(result.docs.find((d) => d.path === ".")?.reason).toBe("unreadable");
+      } finally {
+        await fs.chmod(dir, 0o700);
+      }
+    });
+  });
+
+  it.skipIf(isRoot)(
+    "fails when a subdirectory inside a readable root cannot be read, rather than reporting a clean run",
+    async () => {
+      await withTempDir(async (dir) => {
+        await write(dir, "good.md", "<!-- [[vctx-exists-dir:.]] -->\n");
+        await fs.mkdir(path.join(dir, "secret"));
+        await fs.chmod(path.join(dir, "secret"), 0o000);
+        try {
+          const result = await verifyWorkspaceAll(dir);
+          expect(result.ok).toBe(false);
+          expect(result.docs.find((d) => d.path === "secret")?.reason).toBe("unreadable");
+        } finally {
+          await fs.chmod(path.join(dir, "secret"), 0o700);
+        }
+      });
+    },
+  );
+
+  it.skipIf(isRoot)(
+    "fails when a specific .md file the walk can see cannot be read (not just an unenumerable directory)",
+    async () => {
+      await withTempDir(async (dir) => {
+        await write(dir, "secret.md", "<!-- [[vctx-exists-dir:.]] -->\n");
+        await fs.chmod(path.join(dir, "secret.md"), 0o000);
+        try {
+          const result = await verifyWorkspaceAll(dir);
+          expect(result.ok).toBe(false);
+          expect(result.docs.find((d) => d.path === "secret.md")?.reason).toBe("unreadable");
+        } finally {
+          await fs.chmod(path.join(dir, "secret.md"), 0o700);
+        }
+      });
+    },
+  );
+
+  it("fails when a document git listed is no longer readable on disk", async () => {
+    await withTempDir(async (dir) => {
+      git(dir, ["init", "-q"]);
+      await write(dir, "tracked.md", "<!-- [[vctx-exists-dir:.]] -->\n");
+      git(dir, ["add", "tracked.md"]);
+      // Staged into git's index (ls-files --cached lists it without needing a commit, the
+      // same convention the git-mode tests below already rely on), then removed from the
+      // working tree so lstat fails on the path git still lists as tracked.
+      await fs.rm(path.join(dir, "tracked.md"));
+      const result = await verifyWorkspaceAll(dir);
+      expect(result.ok).toBe(false);
+      expect(result.docs.find((d) => d.path === "tracked.md")?.reason).toBe("unreadable");
+    });
+  });
+
+  it("stays ok:true when the only entry present is a symlink", async () => {
+    // Skipping a symlink is a deliberate choice, not a failed read, and must stay silent -
+    // it must not be reported as "unreadable" the way a real permission or I/O failure is.
+    await withTempDir(async (dir) => {
+      await write(dir, "real.md", "<!-- [[vctx-exists-dir:.]] -->\n");
+      await fs.symlink(path.join(dir, "real.md"), path.join(dir, "link.md"));
+      await fs.rm(path.join(dir, "real.md"));
+      const result = await verifyWorkspaceAll(dir);
+      expect(result.ok).toBe(true);
+      expect(result.docs_total).toBe(0);
+    });
   });
 });
 

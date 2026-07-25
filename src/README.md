@@ -45,18 +45,18 @@ Every command accepts `--root` (repository root) and `--json` (machine-readable 
 
 ### `types.ts`
 
-<!-- [[vctx:src/types.ts#L1-L53@ed5222ec]] -->
+<!-- [[vctx:src/types.ts#L1-L54@cb735c6b]] -->
 
 Shared type contracts used across the entire codebase:
 
 - **`ErrorReason`** -- a union of all possible failure reason strings (`path_escape`, `file_missing`, `hash_mismatch`, `invalid_input`, etc.).
-  <!-- [[vctx:src/types.ts#L1-L15@8c493a69]] -->
+  <!-- [[vctx:src/types.ts#L1-L16@0a4e9d5a]] -->
 - **`StructureKind`** -- `"exists" | "exists-file" | "exists-dir" | "missing"`.
 - **`VerifyKind`** -- `"citation" | "structure"`.
 - **`VerifyResultItem`** and **`VerifyWorkspaceResult`** -- the shape of verification output including per-claim results and summary counts.
-  <!-- [[vctx:src/types.ts#L17-L34@bcfd04b7]] -->
+  <!-- [[vctx:src/types.ts#L18-L35@bcfd04b7]] -->
 - **`JsonError`**, **`CiteSuccess`**, **`ClaimSuccess`** -- typed result shapes for cite and claim operations.
-  <!-- [[vctx:src/types.ts#L36-L53@ef0400fb]] -->
+  <!-- [[vctx:src/types.ts#L37-L54@ef0400fb]] -->
 
 ### `core/` -- Deterministic Primitives
 
@@ -123,7 +123,7 @@ Handles structure claim tokens of the form `[[vctx-kind:path]]`:
 
 #### `verify/workspace.ts`
 
-<!-- [[vctx:src/verify/workspace.ts#L1-L159@33162bc4]] -->
+<!-- [[vctx:src/verify/workspace.ts#L1-L179@8f5640a2]] -->
 
 Orchestrates end-to-end verification of a document against the workspace:
 

@@ -37,12 +37,12 @@ vericontext/
 | Module | File | Purpose |
 |--------|------|---------|
 | CLI entry | `src/cli.ts` | Commander-based CLI: `cite`, `claim`, `verify workspace`, `mcp` | <!-- [[vctx:src/cli.ts#L1-L129@d4b9cf34]] -->
-| Type contracts | `src/types.ts` | `ErrorReason` enum, `VerifyWorkspaceResult`, `CiteSuccess`, `ClaimSuccess` | <!-- [[vctx:src/types.ts#L1-L72@300568f0]] -->
+| Type contracts | `src/types.ts` | `ErrorReason` enum, `VerifyWorkspaceResult`, `CiteSuccess`, `ClaimSuccess` | <!-- [[vctx:src/types.ts#L1-L73@1b30a2fa]] -->
 | File I/O + hash | `src/core/file.ts` | `readCanonicalText` (UTF-8, LF-normalized), `normalizeEol`, `hashSha256Hex`, `hashLineSpan` | <!-- [[vctx:src/core/file.ts#L1-L88@b703d4c1]] -->
 | Path jail | `src/core/pathing.ts` | `resolveUnderRoot`, `normalizePathForClaim` — rejects absolute paths, `../` traversal, normalizes separators | <!-- [[vctx:src/core/pathing.ts#L1-L44@67843fbe]] -->
 | Citation | `src/cite/citation.ts` | `generateCitation`, `verifyCitation`, `parseCitations`, `CITATION_REGEX` | <!-- [[vctx:src/cite/citation.ts#L1-L91@2f499224]] -->
 | Structure claims | `src/cite/claim.ts` | `generateStructureClaim`, `parseStructureClaims`, `verifyStructureKind` | <!-- [[vctx:src/cite/claim.ts#L1-L86@767ec677]] -->
-| Workspace verify | `src/verify/workspace.ts` | `verifyWorkspace`, `readVerifyText`, `verifyWorkspaceAll` — parse all tokens, delegate to `verifyCitation`/`verifyStructureKind`, aggregate results | <!-- [[vctx:src/verify/workspace.ts#L1-L159@33162bc4]] -->
+| Workspace verify | `src/verify/workspace.ts` | `verifyWorkspace`, `readVerifyText`, `verifyWorkspaceAll` — parse all tokens, delegate to `verifyCitation`/`verifyStructureKind`, aggregate results | <!-- [[vctx:src/verify/workspace.ts#L1-L179@8f5640a2]] -->
 | MCP server | `src/mcp/server.ts` | `runMcpServer` — stdio transport, 3 tools registered | <!-- [[vctx:src/mcp/server.ts#L1-L74@649772e7]] -->
 | MCP smoke test | `scripts/mcp-smoke.ts` | Validates MCP stdio protocol hygiene | <!-- [[vctx:scripts/mcp-smoke.ts#L1-L46@ca099fc6]] -->
 | Batch verify | `package.json` (`verify` script) | `npm run verify` runs `vericontext verify workspace --root . --all --json`, scanning every `.md` file for vctx tokens | <!-- [[vctx:package.json#L33-L42@f9b6616e]] -->
