@@ -1,0 +1,19 @@
+{
+  "name": "vericontext",
+  "owner": {
+    "name": "amsminn",
+    "url": "https://github.com/amsminn"
+  },
+  "metadata": {
+    "description": "SHA-256 citations for docs that reference code. One stale citation breaks the whole document."
+  },
+  "plugins": [
+    {
+      "name": "vericontext",
+      "source": "./plugins/vericontext",
+      "description": "Forces hash-verified citations when agents write docs, and verifies the whole workspace at end of turn.",
+      "category": "development",
+      "keywords": ["documentation", "verification", "citation", "hash", "agents"]
+    }
+  ]
+}

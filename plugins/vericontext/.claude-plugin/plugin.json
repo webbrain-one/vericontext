@@ -1,0 +1,14 @@
+{
+  "name": "vericontext",
+  "version": "0.2.0",
+  "description": "Forces hash-verified citations when agents write docs, and verifies the whole workspace at end of turn.",
+  "author": {
+    "name": "amsminn",
+    "url": "https://github.com/amsminn"
+  },
+  "homepage": "https://github.com/amsminn/vericontext",
+  "repository": "https://github.com/amsminn/vericontext",
+  "license": "MIT",
+  "keywords": ["documentation", "verification", "citation", "hash", "agents"],
+  "hooks": "./hooks/hooks.json"
+}

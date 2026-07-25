@@ -1,0 +1,29 @@
+{
+  "name": "vericontext",
+  "version": "0.2.0",
+  "description": "Forces hash-verified citations when agents write docs, and verifies the whole workspace at end of turn.",
+  "author": {
+    "name": "amsminn",
+    "url": "https://github.com/amsminn"
+  },
+  "homepage": "https://github.com/amsminn/vericontext",
+  "repository": "https://github.com/amsminn/vericontext",
+  "license": "MIT",
+  "keywords": ["documentation", "verification", "citation", "hash", "agents"],
+  "skills": "./skills/",
+  "hooks": "./hooks/codex-hooks.json",
+  "interface": {
+    "displayName": "VeriContext",
+    "shortDescription": "Hash-verified citations for docs that reference code",
+    "longDescription": "VeriContext embeds a SHA-256 content hash into every code citation at write time. When the cited code changes the hash stops matching, the document fails verification, and the agent is told to fix it before the turn ends. One stale citation fails the whole document, by design.",
+    "developerName": "amsminn",
+    "category": "Productivity",
+    "capabilities": ["Read", "Write"],
+    "websiteURL": "https://github.com/amsminn/vericontext",
+    "defaultPrompt": [
+      "Document this module with verified citations.",
+      "Check whether the docs in this repo still match the code."
+    ],
+    "brandColor": "#2563EB"
+  }
+}
