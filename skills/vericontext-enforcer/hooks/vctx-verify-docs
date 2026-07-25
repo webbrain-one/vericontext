@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+#
+# VeriContext document verification for git hooks. Blocks the operation when any
+# document in the repository carries a stale citation.
+#
+# Usage: vctx-verify-docs <commit|push>
+# Invoked by the pre-commit / pre-push shims installed alongside it.
+
+set -euo pipefail
+
+OPERATION="${1:-operation}"
+ROOT="$(git rev-parse --show-toplevel)"
+VCTX="${VERICONTEXT_BIN:-npx -y vericontext}"
+
+if [ -z "${VERICONTEXT_BIN:-}" ] && ! command -v npx >/dev/null 2>&1; then
+  echo "[vericontext] npx not found; skipping verification."
+  exit 0
+fi
+
+# Intentionally unquoted: VCTX may be "npx -y vericontext".
+if $VCTX verify workspace --root "$ROOT" --all --json; then
+  echo "[vericontext] All documents verified."
+  exit 0
+fi
+
+echo "[vericontext] Stale claims found. ${OPERATION} blocked. Fix them and retry."
+exit 1

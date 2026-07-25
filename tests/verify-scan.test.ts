@@ -138,3 +138,15 @@ describe("verifyWorkspaceAll", () => {
     });
   });
 });
+
+describe("findVctxDocuments excludes agent tooling scratch directories", () => {
+  it("excludes .claude, .serena, .sisyphus, .superpowers, and superpowers", async () => {
+    await withTempDir(async (dir) => {
+      for (const d of [".claude", ".serena", ".sisyphus", ".superpowers", "superpowers", "docs/superpowers"]) {
+        await write(dir, `${d}/x.md`, "[[vctx-exists-dir:src/]]\n");
+      }
+      await write(dir, "keep.md", "[[vctx-exists-dir:src/]]\n");
+      expect(await findVctxDocuments(dir)).toEqual(["keep.md"]);
+    });
+  });
+});

@@ -35,7 +35,7 @@
     "dev": "tsx src/cli.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "verify": "bash scripts/verify-docs.sh",
+    "verify": "node dist/cli.js verify workspace --root . --all --json",
     "prepare": "git config core.hooksPath .githooks",
     "prepublishOnly": "npm run build",
     "mcp:smoke": "tsx scripts/mcp-smoke.ts"

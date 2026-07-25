@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-export const SCAN_EXCLUDED_DIRS = new Set(["node_modules", ".git", "dist", "build", "coverage"]);
+export const SCAN_EXCLUDED_DIRS = new Set(["node_modules", ".git", "dist", "build", "coverage", ".claude", ".serena", ".sisyphus", ".superpowers", "superpowers"]);
 
 export const VCTX_TOKEN_PREFIX = "[[vctx";
 

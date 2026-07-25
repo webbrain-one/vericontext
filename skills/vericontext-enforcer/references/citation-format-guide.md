@@ -35,7 +35,7 @@
 
 ### 예시
 ````
-<!-- [[vctx:package.json#L1-L25@965f2c44]] -->
+<!-- [[vctx:package.json#L1-L55@806192d6]] -->
 <!-- [[vctx:src/cli.ts#L1-L129@d4b9cf34]] -->
 ````
 

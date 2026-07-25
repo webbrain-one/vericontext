@@ -14,18 +14,18 @@ This module contains two source files that work together:
 ### scan.ts
 
 <!-- [[vctx-exists-file:src/verify/scan.ts]] -->
-<!-- [[vctx:src/verify/scan.ts#L1-L47@eb768475]] -->
+<!-- [[vctx:src/verify/scan.ts#L1-L54@c80627d8]] -->
 
 Provides workspace-level document discovery. It exports:
 
 - **`SCAN_EXCLUDED_DIRS`** -- a `Set` of directory names to skip during traversal.
-  <!-- [[vctx:src/verify/scan.ts#L4-L4@486d9776]] -->
+  <!-- [[vctx:src/verify/scan.ts#L4-L4@9dcfbf67]] -->
 - **`VCTX_TOKEN_PREFIX`** -- the string `"[[vctx"` used to identify VCC tokens in text.
   <!-- [[vctx:src/verify/scan.ts#L6-L6@54664947]] -->
 - **`findVctxDocuments(root: string)`** -- recursively scans the workspace and returns a sorted array of relative paths (with forward slashes) to all `.md` files containing VCC tokens.
   <!-- [[vctx:src/verify/scan.ts#L50-L54@987969be]] -->
 
-Symlinks are skipped for determinism; excluded directories (`node_modules`, `.git`, `dist`, `build`, `coverage`) are never entered.
+Symlinks are skipped for determinism; excluded directories (`node_modules`, `.git`, `dist`, `build`, `coverage`, `.claude`, `.serena`, `.sisyphus`, `.superpowers`, `superpowers`) are never entered.
 
 ### workspace.ts
 

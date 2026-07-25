@@ -116,7 +116,7 @@ Regex: `STRUCTURE_REGEX` in `cite/claim.ts`
 - **Dev mode:** `npm run dev -- <command> <args>` (uses tsx)
 - **Tests:** `npm run test` (uses vitest)
 - **Type check:** `npm run typecheck`
-- **Verify docs:** `npm run verify` (runs `scripts/verify-docs.sh`)
+- **Verify docs:** `npm run verify` (runs `vericontext verify workspace --root . --all --json`)
 - **MCP smoke test:** `npm run mcp:smoke`
 
 ## File-by-File Reference

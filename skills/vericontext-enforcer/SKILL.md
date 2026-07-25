@@ -140,7 +140,7 @@ MCP 도구 `vctx_cite`, `vctx_claim`을 직접 호출한다. 파라미터는 CLI
 | Layer | 시점 | 메커니즘 | 강제 수준 |
 |-------|------|----------|-----------|
 | **Layer 1** | 문서 작성 시 | PreToolUse hook — .md 수정/생성 시 citation 규칙 리마인더 | Soft (guidance) |
-| **Layer 2** | 작업 완료 시 | `vctx_verify_workspace` 또는 `verify-modified-docs.sh` 실행 | Soft (workflow) |
+| **Layer 2** | 작업 완료 시 | `vctx_verify_workspace` 또는 `npm run verify` (= `vericontext verify workspace --all`) 실행 | Soft (workflow) |
 | **Layer 3** | 커밋/푸시 시 | git pre-commit / pre-push hook — 프로젝트 전체 .md 검증 | **Hard (gate)** |
 
 Layer 1–2는 에이전트가 올바른 습관을 따르도록 유도하고, Layer 3는 기계적으로 차단한다.
@@ -164,7 +164,7 @@ vericontext verify workspace --root <project-root> --in-path <document.md> --jso
 
 프로젝트 전체 일괄 검증:
 ```bash
-scripts/verify-modified-docs.sh <project-root>
+vericontext verify workspace --root <project-root> --all --json
 ```
 
 MCP 도구: `vctx_verify_workspace`를 `root`와 `in_path` 파라미터로 호출한다.
@@ -200,18 +200,25 @@ MCP 도구: `vctx_verify_workspace`를 `root`와 `in_path` 파라미터로 호�
 
 프로젝트에 git hook을 설치하여 커밋/푸시 시 자동 검증을 활성화한다:
 
+`pre-commit`과 `pre-push`는 같은 디렉토리의 `vctx-verify-docs`를 `$(dirname "$0")`로 찾아 실행하는
+얇은 shim이다. 세 파일을 항상 함께 설치해야 한다.
+
 ```bash
 # 이 프로젝트 내에서 설치
-cp skills/vericontext-enforcer/hooks/pre-commit .git/hooks/pre-commit
-cp skills/vericontext-enforcer/hooks/pre-push .git/hooks/pre-push
-chmod +x .git/hooks/pre-commit .git/hooks/pre-push
+cp skills/vericontext-enforcer/hooks/vctx-verify-docs \
+   skills/vericontext-enforcer/hooks/pre-commit \
+   skills/vericontext-enforcer/hooks/pre-push \
+   .git/hooks/
+chmod +x .git/hooks/vctx-verify-docs .git/hooks/pre-commit .git/hooks/pre-push
 ```
 
 외부 프로젝트에서 설치 (스킬이 ~/.claude/skills에 있는 경우):
 ```bash
-cp ~/.claude/skills/vericontext-enforcer/hooks/pre-commit .git/hooks/pre-commit
-cp ~/.claude/skills/vericontext-enforcer/hooks/pre-push .git/hooks/pre-push
-chmod +x .git/hooks/pre-commit .git/hooks/pre-push
+cp ~/.claude/skills/vericontext-enforcer/hooks/vctx-verify-docs \
+   ~/.claude/skills/vericontext-enforcer/hooks/pre-commit \
+   ~/.claude/skills/vericontext-enforcer/hooks/pre-push \
+   .git/hooks/
+chmod +x .git/hooks/vctx-verify-docs .git/hooks/pre-commit .git/hooks/pre-push
 ```
 
 > git hook은 프로젝트 전체의 모든 .md 파일(vctx 토큰 포함)을 검증한다.
@@ -232,7 +239,7 @@ chmod +x .git/hooks/pre-commit .git/hooks/pre-push
 - MCP 미지원 시 Codex와 동일하게 CLI + AGENTS.md 방식을 사용한다.
 
 ### Antigravity / 기타
-- CLI 실행만 가능한 환경에서는 `scripts/verify-modified-docs.sh`를 실행하여 수정된 문서를 일괄 검증한다.
+- CLI 실행만 가능한 환경에서는 `vericontext verify workspace --root . --all --json`을 실행하여 프로젝트 전체 문서를 일괄 검증한다.
 - INSTRUCTIONS.md 또는 시스템 프롬프트에 Phase 1~3의 핵심 규칙을 복사하여 사용한다.
 
 ## Reference File Index

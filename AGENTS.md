@@ -21,8 +21,7 @@ vericontext/
 │       └── server.ts       # MCP stdio server: vctx_cite, vctx_claim, vctx_verify_workspace
 ├── tests/                  # Unit + e2e tests (69 tests across 7 files)
 ├── scripts/
-│   ├── mcp-smoke.ts        # MCP protocol smoke test
-│   └── verify-docs.sh      # Batch verification for all .md files
+│   └── mcp-smoke.ts        # MCP protocol smoke test
 └── skills/                 # Distributable agent skill (vericontext-enforcer)
 ```
 <!-- [[vctx-exists-dir:src/]] -->
@@ -46,7 +45,7 @@ vericontext/
 | Workspace verify | `src/verify/workspace.ts` | `verifyWorkspace`, `readVerifyText`, `verifyWorkspaceAll` — parse all tokens, delegate to `verifyCitation`/`verifyStructureKind`, aggregate results | <!-- [[vctx:src/verify/workspace.ts#L1-L125@44670115]] -->
 | MCP server | `src/mcp/server.ts` | `runMcpServer` — stdio transport, 3 tools registered | <!-- [[vctx:src/mcp/server.ts#L1-L74@649772e7]] -->
 | MCP smoke test | `scripts/mcp-smoke.ts` | Validates MCP stdio protocol hygiene | <!-- [[vctx:scripts/mcp-smoke.ts#L1-L46@ca099fc6]] -->
-| Batch verify | `scripts/verify-docs.sh` | Finds all .md files with vctx tokens and verifies them | <!-- [[vctx:scripts/verify-docs.sh#L1-L53@ac1ecc5e]] -->
+| Batch verify | `package.json` (`verify` script) | `npm run verify` runs `vericontext verify workspace --root . --all --json`, scanning every `.md` file for vctx tokens | <!-- [[vctx:package.json#L33-L42@f9b6616e]] -->
 
 ## Data Flow
 
@@ -77,7 +76,7 @@ vericontext/
 - **CLI and MCP share the same core** — adapters (`cli.ts`, `server.ts`) are thin wrappers
 - **Deterministic hashing** — UTF-8 only, LF-normalized, symlinks and binaries skipped
 - **No stdout pollution in MCP mode** — only JSON-RPC on stdout; logs go to stderr
-<!-- [[vctx:package.json#L1-L55@d21af47e]] -->
+<!-- [[vctx:package.json#L1-L55@806192d6]] -->
 <!-- [[vctx:tsconfig.json#L1-L15@2ad7d213]] -->
 
 ## Document Verification Rules
