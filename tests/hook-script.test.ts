@@ -21,7 +21,12 @@ interface Run {
   code: number;
 }
 
-async function runHook(event: string, payload: string, env: Record<string, string> = {}): Promise<Run> {
+async function runHook(
+  event: string,
+  payload: string,
+  env: Record<string, string> = {},
+  cwd?: string,
+): Promise<Run> {
   // execFile's async form has no `input` option (that only exists on the
   // *Sync variants) — passing one is silently ignored, which leaves the
   // child's stdin pipe open with no EOF and hangs `cat` in the hook forever.
@@ -29,6 +34,7 @@ async function runHook(event: string, payload: string, env: Record<string, strin
   // call attaches to its Promise as `.child`.
   const promise = execFileAsync(BASH, [HOOK, event], {
     env: { ...process.env, ...env },
+    ...(cwd ? { cwd } : {}),
   }) as Promise<{ stdout: string; stderr: string }> & { child: import("node:child_process").ChildProcess };
   promise.child.stdin?.end(payload);
   try {
@@ -150,6 +156,62 @@ describe("vctx-hook.sh", () => {
       });
       expect(r.code).toBe(2);
       expect(r.stderr).toContain("vericontext");
+    });
+  });
+
+  it("fails open on an empty verify payload even with a resolvable CLI and a failing workspace", async () => {
+    // The payload carries no stop_hook_active and no cwd, so without a
+    // payload-shape gate the hook would fall back to $PWD for the root -
+    // which is why the child process's OS cwd (not the JSON payload) is set
+    // to the failing workspace here: if the gate were missing, cwd
+    // extraction would fail, root would fall back to $PWD, $PWD IS this
+    // failing workspace, and the hook would actually run verification and
+    // exit 2. Only the new "looks like a JSON object" check short-circuits
+    // before any of that, producing exit 0.
+    await withTempWorkspace(async (dir) => {
+      await fs.writeFile(path.join(dir, "bad.md"), "<!-- [[vctx-exists-dir:nope/]] -->\n", "utf8");
+      const r = await runHook("verify", "", { VERICONTEXT_BIN: `node ${path.resolve("dist/cli.js")}` }, dir);
+      expect(r.code).toBe(0);
+    });
+  });
+
+  it("fails open on a non-JSON verify payload even with a resolvable CLI and a failing workspace", async () => {
+    // Same setup and same reasoning as the empty-payload case above: the
+    // child process's cwd is the failing workspace, so a missing gate would
+    // still reach a real verification run (via the $PWD fallback) and exit
+    // 2, not 0.
+    await withTempWorkspace(async (dir) => {
+      await fs.writeFile(path.join(dir, "bad.md"), "<!-- [[vctx-exists-dir:nope/]] -->\n", "utf8");
+      const r = await runHook(
+        "verify",
+        "not json at all",
+        { VERICONTEXT_BIN: `node ${path.resolve("dist/cli.js")}` },
+        dir,
+      );
+      expect(r.code).toBe(0);
+    });
+  });
+
+  it("treats an unescaped, nested mention of stop_hook_active as true - fail-open by design", async () => {
+    // json_is_true is a substring/regex match, not a JSON parser, so a
+    // mention of `"stop_hook_active": true` nested inside another field
+    // (e.g. last_assistant_message quoting raw JSON) is indistinguishable
+    // from the real top-level key. This is deliberately NOT built with
+    // JSON.stringify: escaping an embedded quote as \" breaks the exact
+    // '"stop_hook_active":' adjacency the matcher needs (verified directly -
+    // a JSON.stringify'd last_assistant_message containing an escaped
+    // mention does NOT trigger this false positive), so this constructs the
+    // raw payload text by hand to reproduce the literal, unescaped bytes a
+    // lax/hand-rolled payload producer (or a transcript quoting raw JSON
+    // verbatim) could emit. The top-level stop_hook_active field is absent;
+    // only this nested occurrence exists. The claim under test is the
+    // direction, not the trigger: whatever this matches, the outcome must
+    // be "skip verification" (exit 0), never "block".
+    await withTempWorkspace(async (dir) => {
+      await fs.writeFile(path.join(dir, "bad.md"), "<!-- [[vctx-exists-dir:nope/]] -->\n", "utf8");
+      const payload = `{"cwd":${JSON.stringify(dir)},"last_assistant_message":"Earlier I saw "stop_hook_active": true in the logs."}`;
+      const r = await runHook("verify", payload, { VERICONTEXT_BIN: `node ${path.resolve("dist/cli.js")}` });
+      expect(r.code).toBe(0);
     });
   });
 });

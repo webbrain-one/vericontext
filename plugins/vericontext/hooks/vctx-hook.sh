@@ -15,14 +15,51 @@ EVENT="${1:-}"
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PAYLOAD="$(cat 2>/dev/null || true)"
 
+# json_string/json_is_true are deliberate approximations, not a JSON parser:
+# a regex match against the whole payload string, not a structural,
+# depth-aware lookup. No pipeline is used in either on purpose - with
+# `pipefail` set, a consumer that exits early (grep -q does, on its first
+# match) can make an upstream `printf` catch SIGPIPE and turn a real match
+# into a nonzero pipeline status; bash's own `=~` needs no external process
+# and no pipe at all, so that failure mode cannot occur here regardless of
+# payload size or the bash version's pipe buffering.
+#
+# What this approximation gets wrong, and why every wrong answer still lands
+# on the fail-open side:
+#   - it matches a field name anywhere in the payload, including inside an
+#     unrelated nested string (a transcript excerpt, a quoted example) -
+#     indistinguishable from the real top-level key. json_is_true's only
+#     caller treats a false positive here as "skip this one verification",
+#     never as a reason to block, so the cost is a verification that runs
+#     one turn later, not an incorrect gate.
+#   - a captured value that itself contains an escaped quote truncates at
+#     that quote, same as any non-JSON-aware text match would.
+#   - either failure mode returns something other than what a real parser
+#     would, but every caller treats "wrong" as "absent" and falls back to a
+#     safe default: pre-edit's file_path check falls back to the apply_patch
+#     header parser, and verify's cwd lookup falls back to $PWD.
 json_string() {
-  printf '%s' "$PAYLOAD" \
-    | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" \
-    | head -1
+  local re="\"$1\"[[:space:]]*:[[:space:]]*\"([^\"]*)\""
+  [[ "$PAYLOAD" =~ $re ]] && printf '%s' "${BASH_REMATCH[1]}"
+  return 0
 }
 
 json_is_true() {
-  printf '%s' "$PAYLOAD" | grep -q "\"$1\"[[:space:]]*:[[:space:]]*true"
+  local re="\"$1\"[[:space:]]*:[[:space:]]*true"
+  [[ "$PAYLOAD" =~ $re ]]
+}
+
+# A loose, non-validating sanity check that the payload is at least shaped
+# like a JSON object - not a parse, just "does it start with { once leading
+# whitespace is skipped". Used by `verify` to refuse to run at all against a
+# payload it cannot make sense of: if we can't trust anything extracted from
+# the payload, we can't trust stop_hook_active either, and running
+# verification anyway on an empty/garbage payload (cwd falling back to $PWD)
+# is exactly the unbounded-loop path a malformed payload could hit twice in
+# a row. Failing open here costs one skipped verification; the git
+# pre-commit hook and CI still gate the same documents.
+looks_like_json_object() {
+  [[ "$PAYLOAD" =~ ^[[:space:]]*\{ ]]
 }
 
 resolve_cli() {
@@ -83,6 +120,8 @@ case "$EVENT" in
     ;;
 
   verify)
+    looks_like_json_object || exit 0
+
     json_is_true stop_hook_active && exit 0
 
     cli="$(resolve_cli)" || exit 0
