@@ -128,4 +128,13 @@ describe("verifyWorkspaceAll", () => {
       expect(json.startsWith('{"ok":false')).toBe(true);
     });
   });
+
+  it("serializes ok as true first when every document passes", async () => {
+    await withTempDir(async (dir) => {
+      await write(dir, "src/keep.ts", "x\n");
+      await write(dir, "good.md", "<!-- [[vctx-exists-dir:src/]] -->\n");
+      const json = JSON.stringify(await verifyWorkspaceAll(dir));
+      expect(json.startsWith('{"ok":true')).toBe(true);
+    });
+  });
 });
