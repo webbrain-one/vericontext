@@ -14,18 +14,26 @@ This module contains two source files that work together:
 ### scan.ts
 
 <!-- [[vctx-exists-file:src/verify/scan.ts]] -->
-<!-- [[vctx:src/verify/scan.ts#L1-L54@c80627d8]] -->
+<!-- [[vctx:src/verify/scan.ts#L1-L121@18b6c45b]] -->
 
 Provides workspace-level document discovery. It exports:
 
-- **`SCAN_EXCLUDED_DIRS`** -- a `Set` of directory names to skip during traversal.
-  <!-- [[vctx:src/verify/scan.ts#L4-L4@9dcfbf67]] -->
+- **`SCAN_EXCLUDED_DIRS`** -- a `Set` of directory names (`node_modules`, `.git`, `dist`, `build`, `coverage`) skipped by the filesystem-walk fallback only.
+  <!-- [[vctx:src/verify/scan.ts#L8-L8@486d9776]] -->
 - **`VCTX_TOKEN_PREFIX`** -- the string `"[[vctx"` used to identify VCC tokens in text.
-  <!-- [[vctx:src/verify/scan.ts#L6-L6@54664947]] -->
-- **`findVctxDocuments(root: string)`** -- recursively scans the workspace and returns a sorted array of relative paths (with forward slashes) to all `.md` files containing VCC tokens.
-  <!-- [[vctx:src/verify/scan.ts#L50-L54@987969be]] -->
+  <!-- [[vctx:src/verify/scan.ts#L10-L10@54664947]] -->
+- **`findVctxDocuments(root: string)`** -- returns a sorted array of relative paths (with forward slashes) to all `.md` files containing VCC tokens, choosing one of two discovery modes per call.
+  <!-- [[vctx:src/verify/scan.ts#L106-L121@a8c91df9]] -->
 
-Symlinks are skipped for determinism; excluded directories (`node_modules`, `.git`, `dist`, `build`, `coverage`, `.claude`, `.serena`, `.sisyphus`, `.superpowers`, `superpowers`) are never entered.
+**Discovery has two modes:**
+
+1. **Git mode.** `listGitCandidates` runs `git -C <root> ls-files --cached --others --exclude-standard -z -- "*.md"`, which lists every `.md` path git considers part of the project: tracked files plus untracked files that are not gitignored. This is why a brand-new, not-yet-committed document is still verified before it is ever staged, while anything a project's own `.gitignore` excludes -- build output, local scratch, agent-tooling planning notes, or whatever else a given repository chooses to ignore -- is excluded the same way git itself already excludes it, with **no directory names hardcoded in this tool**. `SCAN_EXCLUDED_DIRS` plays no part in this mode; a project's `.gitignore` is the single source of truth for what counts as "part of the project." `-z`-delimited output is split on NUL so paths containing spaces or unusual bytes survive intact.
+   <!-- [[vctx:src/verify/scan.ts#L61-L72@e1665228]] -->
+2. **Filesystem-walk fallback.** If `root` is not inside a git work tree, `git` is not installed, or the command fails for any other reason, `findVctxDocuments` falls back to the original recursive walk -- the only place `SCAN_EXCLUDED_DIRS` applies. Falling back scans *more* than git mode would, which is the safe direction: it can never hide a document git mode would have surfaced.
+   <!-- [[vctx:src/verify/scan.ts#L12-L52@599e992a]] -->
+
+Both modes converge on the same finishing checks before a path is reported: symlinks are skipped for determinism (git mode re-`lstat`s each candidate itself, since `git ls-files` also lists tracked symlinks), a candidate is kept only if reading it turns up `VCTX_TOKEN_PREFIX`, and paths are normalized to forward slashes. A caller cannot tell which mode ran except by which files appear.
+<!-- [[vctx:src/verify/scan.ts#L74-L104@15f845d9]] -->
 
 ### workspace.ts
 
@@ -101,9 +109,9 @@ Returns an object with these fields:
 **Critical:** The `ok` field **must be serialized first** in the returned object. An end-of-turn agent hook (forthcoming) detects success by testing whether the JSON output *starts with* the string `{"ok":true`. A substring search for `"ok":true` would false-positive on a passing per-document object inside a failing run. This key ordering comes directly from the construction order of the return statement's object literal in `verifyWorkspaceAll`:
 <!-- [[vctx:src/verify/workspace.ts#L118-L124@07c8a212]] -->
 Both directions of that prefix contract are guarded by dedicated vitest cases. One builds a workspace containing a failing document and asserts the serialized JSON starts with `{"ok":false`:
-<!-- [[vctx:tests/verify-scan.test.ts#L122-L130@2364da6b]] -->
+<!-- [[vctx:tests/verify-scan.test.ts#L127-L135@2364da6b]] -->
 the other builds an all-passing workspace and asserts it starts with `{"ok":true` — the direction the hook's success path actually depends on:
-<!-- [[vctx:tests/verify-scan.test.ts#L132-L139@2ec52cfe]] -->
+<!-- [[vctx:tests/verify-scan.test.ts#L137-L144@2ec52cfe]] -->
 Reordering the literal's keys makes both assertions fail loudly, not silently — each test exists precisely to catch a regression in its half of the contract. The gate can only go silently dead for a given direction if that direction's guarding test is itself deleted, skipped, or weakened.
 
 #### `VerifyInput` interface

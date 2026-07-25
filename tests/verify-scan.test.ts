@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -5,6 +6,10 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { findVctxDocuments } from "../src/verify/scan.js";
+
+function git(dir: string, args: string[]): void {
+  execFileSync("git", ["-C", dir, ...args], { stdio: "ignore" });
+}
 
 async function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "vcc-scan-test-"));
@@ -139,14 +144,32 @@ describe("verifyWorkspaceAll", () => {
   });
 });
 
-describe("findVctxDocuments excludes agent tooling scratch directories", () => {
-  it("excludes .claude, .serena, .sisyphus, .superpowers, and superpowers", async () => {
+describe("findVctxDocuments in a git work tree", () => {
+  it("returns the tracked document but not one inside a gitignored directory", async () => {
     await withTempDir(async (dir) => {
-      for (const d of [".claude", ".serena", ".sisyphus", ".superpowers", "superpowers", "docs/superpowers"]) {
-        await write(dir, `${d}/x.md`, "[[vctx-exists-dir:src/]]\n");
-      }
-      await write(dir, "keep.md", "[[vctx-exists-dir:src/]]\n");
-      expect(await findVctxDocuments(dir)).toEqual(["keep.md"]);
+      git(dir, ["init", "-q"]);
+      await write(dir, ".gitignore", "scratch/\n");
+      await write(dir, "scratch/ignored.md", "[[vctx-exists-dir:src/]]\n");
+      await write(dir, "tracked.md", "[[vctx-exists-dir:src/]]\n");
+      git(dir, ["add", "tracked.md"]);
+      expect(await findVctxDocuments(dir)).toEqual(["tracked.md"]);
+    });
+  });
+
+  it("returns an untracked document that is not gitignored", async () => {
+    await withTempDir(async (dir) => {
+      git(dir, ["init", "-q"]);
+      await write(dir, "untracked.md", "[[vctx-exists-dir:src/]]\n");
+      expect(await findVctxDocuments(dir)).toEqual(["untracked.md"]);
+    });
+  });
+});
+
+describe("findVctxDocuments outside a git work tree", () => {
+  it("falls back to the recursive walk and still finds the document", async () => {
+    await withTempDir(async (dir) => {
+      await write(dir, "doc.md", "[[vctx-exists-dir:src/]]\n");
+      expect(await findVctxDocuments(dir)).toEqual(["doc.md"]);
     });
   });
 });
