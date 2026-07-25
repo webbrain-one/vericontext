@@ -95,10 +95,10 @@ Returns an object with these fields:
 | `ok` | `true` only when every document's claims passed; `false` if any document has failures |
 | `docs_total` | Number of documents found with vctx tokens |
 | `docs_ok` | Number of documents that verified clean |
-| `docs_failed` | Number of documents with one or more failed claims |
-| `docs` | Array of per-document result objects, each carrying `path`, `ok`, `total`, `ok_count`, `fail_count`, `results`, and optional `reason` |
+| `docs_failed` | Number of documents that did not verify clean (either due to failed claims or inability to read the document; see `reason` field in per-document results for the latter) |
+| `docs` | Array of per-document result objects, each carrying `path`, `ok`, `total`, `ok_count`, `fail_count`, `results`, and optional `reason` (populated when the document could not be read at all) |
 
-**Critical:** The `ok` field **must be serialized first** in the returned object. A bash hook in the CI/CD pipeline detects success by testing whether the JSON output *starts with* the string `{"ok":true`. A substring search for `"ok":true` would false-positive on a passing per-document object inside a failing run. This key-ordering constraint is enforced by the type system in `types.ts` and must be preserved across any refactoring.
+**Critical:** The `ok` field **must be serialized first** in the returned object. An end-of-turn agent hook (forthcoming) detects success by testing whether the JSON output *starts with* the string `{"ok":true`. A substring search for `"ok":true` would false-positive on a passing per-document object inside a failing run. This key-ordering is enforced by the object literal construction order in `verifyWorkspaceAll` (line 118), and is guarded by the vitest case "serializes ok as the first key so a prefix match is reliable" (`tests/verify-scan.test.ts`). A maintainer who reorders that literal without updating the test would ship a silently disabled hook gate.
 
 #### `VerifyInput` interface
 
