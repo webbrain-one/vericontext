@@ -80,3 +80,52 @@ describe("findVctxDocuments", () => {
     expect(await findVctxDocuments("/nonexistent-vcc-scan-root")).toEqual([]);
   });
 });
+
+import { verifyWorkspaceAll } from "../src/verify/workspace.js";
+
+describe("verifyWorkspaceAll", () => {
+  it("reports ok with zero documents when none carry tokens", async () => {
+    await withTempDir(async (dir) => {
+      await write(dir, "plain.md", "nothing\n");
+      const result = await verifyWorkspaceAll(dir);
+      expect(result.ok).toBe(true);
+      expect(result.docs_total).toBe(0);
+      expect(result.docs_failed).toBe(0);
+    });
+  });
+
+  it("passes when every claim in every document holds", async () => {
+    await withTempDir(async (dir) => {
+      await write(dir, "src/keep.ts", "x\n");
+      await write(dir, "doc.md", "<!-- [[vctx-exists-dir:src/]] -->\n");
+      const result = await verifyWorkspaceAll(dir);
+      expect(result.ok).toBe(true);
+      expect(result.docs_total).toBe(1);
+      expect(result.docs[0]?.path).toBe("doc.md");
+    });
+  });
+
+  it("fails the whole run when one document has a broken claim", async () => {
+    await withTempDir(async (dir) => {
+      await write(dir, "src/keep.ts", "x\n");
+      await write(dir, "good.md", "<!-- [[vctx-exists-dir:src/]] -->\n");
+      await write(dir, "bad.md", "<!-- [[vctx-exists-dir:nope/]] -->\n");
+      const result = await verifyWorkspaceAll(dir);
+      expect(result.ok).toBe(false);
+      expect(result.docs_total).toBe(2);
+      expect(result.docs_ok).toBe(1);
+      expect(result.docs_failed).toBe(1);
+      expect(result.docs.find((d) => d.path === "bad.md")?.ok).toBe(false);
+    });
+  });
+
+  it("serializes ok as the first key so a prefix match is reliable", async () => {
+    await withTempDir(async (dir) => {
+      await write(dir, "src/keep.ts", "x\n");
+      await write(dir, "good.md", "<!-- [[vctx-exists-dir:src/]] -->\n");
+      await write(dir, "bad.md", "<!-- [[vctx-exists-dir:nope/]] -->\n");
+      const json = JSON.stringify(await verifyWorkspaceAll(dir));
+      expect(json.startsWith('{"ok":false')).toBe(true);
+    });
+  });
+});

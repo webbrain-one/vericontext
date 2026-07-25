@@ -14,8 +14,8 @@
 
 ### 예시
 ````
-[[vctx:src/cli.ts#L38-L106@81049704]]
-[[vctx:src/verify/workspace.ts#L37-L82@bf6e3670]]
+[[vctx:src/cli.ts#L38-L105@2fb7c71c]]
+[[vctx:src/verify/workspace.ts#L39-L84@bf6e3670]]
 ````
 
 ### 검증 동작
@@ -36,7 +36,7 @@
 ### 예시
 ````
 <!-- [[vctx:package.json#L1-L25@965f2c44]] -->
-<!-- [[vctx:src/cli.ts#L1-L113@4df585c3]] -->
+<!-- [[vctx:src/cli.ts#L1-L129@d4b9cf34]] -->
 ````
 
 ## Structure Claim (구조 선언)

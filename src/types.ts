@@ -51,3 +51,21 @@ export interface ClaimSuccess {
   kind: StructureKind;
   normalized_path: string;
 }
+
+export interface VerifyAllDocResult {
+  path: string;
+  ok: boolean;
+  total: number;
+  ok_count: number;
+  fail_count: number;
+  results: VerifyResultItem[];
+  reason?: ErrorReason;
+}
+
+export interface VerifyAllResult {
+  ok: boolean;
+  docs_total: number;
+  docs_ok: number;
+  docs_failed: number;
+  docs: VerifyAllDocResult[];
+}

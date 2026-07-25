@@ -218,7 +218,7 @@ npx vericontext verify workspace --root . --in-path README-ko.md --json
 raw 소스에서 claim을 보려면 `cat README-ko.md` 또는 GitHub에서 "Raw" 클릭.
 
 <!-- [[vctx-exists-dir:src/]] -->
-<!-- [[vctx:src/cli.ts#L1-L113@4df585c3]] -->
+<!-- [[vctx:src/cli.ts#L1-L129@d4b9cf34]] -->
 <!-- [[vctx:src/mcp/server.ts#L1-L74@649772e7]] -->
 <!-- [[vctx-missing:tmp-output]] -->
 

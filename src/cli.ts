@@ -5,7 +5,7 @@ import { Command } from "commander";
 import { generateCitation } from "./cite/citation.js";
 import { generateStructureClaim } from "./cite/claim.js";
 import { runMcpServer } from "./mcp/server.js";
-import { verifyWorkspace } from "./verify/workspace.js";
+import { verifyWorkspace, verifyWorkspaceAll } from "./verify/workspace.js";
 
 declare const __VERSION__: string;
 
@@ -84,10 +84,26 @@ async function main(): Promise<void> {
   withRootAndJson(
     verify
       .command("workspace")
-      .description("Verify all VCC claims from an input document or inline text")
+      .description("Verify VCC claims from a document, inline text, or every document under root")
       .option("--in-path <inPath>", "Input document path under root")
-      .option("--text <text>", "Inline document text"),
+      .option("--text <text>", "Inline document text")
+      .option("--all", "Verify every .md under root that carries a vctx token", false),
   ).action(async (opts) => {
+    if (opts.all) {
+      if (opts.inPath !== undefined || opts.text !== undefined) {
+        printResult(Boolean(opts.json), { ok: false, reason: "invalid_input" });
+        process.exitCode = 1;
+        return;
+      }
+
+      const allResult = await verifyWorkspaceAll(opts.root);
+      printResult(Boolean(opts.json), allResult);
+      if (!allResult.ok) {
+        process.exitCode = 1;
+      }
+      return;
+    }
+
     const result = await verifyWorkspace({
       root: opts.root,
       inPath: opts.inPath,

@@ -4,6 +4,8 @@ import { normalizeEol, readCanonicalText } from "../core/file.js";
 import { resolveUnderRoot } from "../core/pathing.js";
 import type { VerifyWorkspaceResult } from "../types.js";
 import type { ErrorReason } from "../types.js";
+import { findVctxDocuments } from "./scan.js";
+import type { VerifyAllDocResult, VerifyAllResult } from "../types.js";
 
 export interface VerifyInput {
   root: string;
@@ -78,5 +80,46 @@ export async function verifyWorkspace(input: VerifyInput): Promise<VerifyWorkspa
     ok_count,
     fail_count,
     results,
+  };
+}
+
+export async function verifyWorkspaceAll(root: string): Promise<VerifyAllResult> {
+  const paths = await findVctxDocuments(root);
+  const docs: VerifyAllDocResult[] = [];
+
+  for (const docPath of paths) {
+    const result = await verifyWorkspace({ root, inPath: docPath });
+
+    if ("results" in result) {
+      docs.push({
+        path: docPath,
+        ok: result.ok,
+        total: result.total,
+        ok_count: result.ok_count,
+        fail_count: result.fail_count,
+        results: result.results,
+      });
+      continue;
+    }
+
+    docs.push({
+      path: docPath,
+      ok: false,
+      total: 0,
+      ok_count: 0,
+      fail_count: 0,
+      results: [],
+      reason: result.reason,
+    });
+  }
+
+  const docs_ok = docs.filter((d) => d.ok).length;
+
+  return {
+    ok: docs.every((d) => d.ok),
+    docs_total: docs.length,
+    docs_ok,
+    docs_failed: docs.length - docs_ok,
+    docs,
   };
 }

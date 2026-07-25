@@ -12,13 +12,13 @@ and returns an aggregate pass/fail summary.
 ### workspace.ts
 
 <!-- [[vctx-exists-file:src/verify/workspace.ts]] -->
-<!-- [[vctx:src/verify/workspace.ts#L1-L82@147e0596]] -->
+<!-- [[vctx:src/verify/workspace.ts#L1-L125@44670115]] -->
 
 The sole source file in this module. It exports two public functions:
 
 #### `readVerifyText(input: VerifyInput)`
 
-<!-- [[vctx:src/verify/workspace.ts#L14-L35@af980e6f]] -->
+<!-- [[vctx:src/verify/workspace.ts#L16-L36@be0b2396]] -->
 
 Resolves the document text that will be scanned for claims. The caller must provide
 exactly one of `inPath` (a file path relative to the repository root) or `text`
@@ -30,7 +30,7 @@ and non-files), reads it as UTF-8, and normalises line endings to `\n`.
 
 #### `verifyWorkspace(input: VerifyInput)`
 
-<!-- [[vctx:src/verify/workspace.ts#L37-L82@bf6e3670]] -->
+<!-- [[vctx:src/verify/workspace.ts#L39-L84@bf6e3670]] -->
 
 The main entry point for batch verification. It operates in three phases:
 
@@ -42,17 +42,17 @@ The main entry point for batch verification. It operates in three phases:
    and delegates each to `verifyCitation` from `src/cite/citation.ts`, which
    resolves the path, reads the file, hashes the line span, and compares the
    first 8 hex characters against the token's `hash8`.
-   <!-- [[vctx:src/verify/workspace.ts#L47-L55@b79618ad]] -->
+   <!-- [[vctx:src/verify/workspace.ts#L49-L57@b79618ad]] -->
 
 3. **Structure-claim verification** -- extracts all `[[vctx-<kind>:...]]` tokens
    via `parseStructureClaims` and delegates each to `verifyStructureKind`, which
    checks the filesystem for existence, file-ness, or directory-ness as appropriate.
-   <!-- [[vctx:src/verify/workspace.ts#L57-L69@00c9efaf]] -->
+   <!-- [[vctx:src/verify/workspace.ts#L59-L71@00c9efaf]] -->
 
 After processing every token the function aggregates results into a
 `VerifyWorkspaceResult`:
 
-<!-- [[vctx:src/verify/workspace.ts#L71-L81@fb6b18d2]] -->
+<!-- [[vctx:src/verify/workspace.ts#L73-L83@fb6b18d2]] -->
 
 | Field        | Meaning                                        |
 | ------------ | ---------------------------------------------- |
@@ -64,7 +64,7 @@ After processing every token the function aggregates results into a
 
 #### `VerifyInput` interface
 
-<!-- [[vctx:src/verify/workspace.ts#L8-L12@9a910450]] -->
+<!-- [[vctx:src/verify/workspace.ts#L10-L14@9a910450]] -->
 
 ```ts
 interface VerifyInput {
