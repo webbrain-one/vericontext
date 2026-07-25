@@ -110,9 +110,19 @@ describe("vctx-hook.sh", () => {
   });
 
   it("skips verification when stop_hook_active is set", async () => {
-    const r = await runHook("verify", JSON.stringify({ stop_hook_active: true, cwd: "/tmp" }));
-    expect(r.code).toBe(0);
-    expect(r.stderr).toBe("");
+    // Uses a workspace that WOULD fail verification (same fixture as "exits 2
+    // and reports on stderr when verification fails" below) with a real,
+    // resolvable CLI. If the stop_hook_active guard were missing, the hook
+    // would actually run verification, find the failure, and exit 2 - so
+    // this only passes because the guard returns before the CLI ever runs.
+    await withTempWorkspace(async (dir) => {
+      await fs.writeFile(path.join(dir, "bad.md"), "<!-- [[vctx-exists-dir:nope/]] -->\n", "utf8");
+      const r = await runHook("verify", JSON.stringify({ stop_hook_active: true, cwd: dir }), {
+        VERICONTEXT_BIN: `node ${path.resolve("dist/cli.js")}`,
+      });
+      expect(r.code).toBe(0);
+      expect(r.stderr).toBe("");
+    });
   });
 
   it("exits 0 when no CLI can be resolved", async () => {
