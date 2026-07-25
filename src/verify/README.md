@@ -98,7 +98,11 @@ Returns an object with these fields:
 | `docs_failed` | Number of documents that did not verify clean (either due to failed claims or inability to read the document; see `reason` field in per-document results for the latter) |
 | `docs` | Array of per-document result objects, each carrying `path`, `ok`, `total`, `ok_count`, `fail_count`, `results`, and optional `reason` (populated when the document could not be read at all) |
 
-**Critical:** The `ok` field **must be serialized first** in the returned object. An end-of-turn agent hook (forthcoming) detects success by testing whether the JSON output *starts with* the string `{"ok":true`. A substring search for `"ok":true` would false-positive on a passing per-document object inside a failing run. This key-ordering is enforced by the object literal construction order in `verifyWorkspaceAll` (line 118), and is guarded by the vitest case "serializes ok as the first key so a prefix match is reliable" (`tests/verify-scan.test.ts`). A maintainer who reorders that literal without updating the test would ship a silently disabled hook gate.
+**Critical:** The `ok` field **must be serialized first** in the returned object. An end-of-turn agent hook (forthcoming) detects success by testing whether the JSON output *starts with* the string `{"ok":true`. A substring search for `"ok":true` would false-positive on a passing per-document object inside a failing run. This key ordering comes directly from the construction order of the return statement's object literal in `verifyWorkspaceAll`:
+<!-- [[vctx:src/verify/workspace.ts#L118-L124@07c8a212]] -->
+and is guarded by the vitest case that asserts the serialized JSON starts with the expected prefix:
+<!-- [[vctx:tests/verify-scan.test.ts#L122-L130@2364da6b]] -->
+Reordering the literal's keys makes that assertion fail loudly, not silently — the test exists precisely to catch that change. The gate can only go silently dead if this guarding test is itself deleted, skipped, or weakened (for example, loosened from a prefix check to a substring check).
 
 #### `VerifyInput` interface
 
