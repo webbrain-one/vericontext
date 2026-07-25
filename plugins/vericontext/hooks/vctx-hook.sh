@@ -24,8 +24,9 @@ PAYLOAD="$(cat 2>/dev/null || true)"
 # and no pipe at all, so that failure mode cannot occur here regardless of
 # payload size or the bash version's pipe buffering.
 #
-# What this approximation gets wrong, and why every wrong answer still lands
-# on the fail-open side:
+# What this approximation gets wrong, and what actually keeps each caller
+# safe - named precisely, because the wrong description invites a later
+# maintainer to delete the check that is really doing the work:
 #   - it matches a field name anywhere in the payload, including inside an
 #     unrelated nested string (a transcript excerpt, a quoted example) -
 #     indistinguishable from the real top-level key. json_is_true's only
@@ -33,11 +34,26 @@ PAYLOAD="$(cat 2>/dev/null || true)"
 #     never as a reason to block, so the cost is a verification that runs
 #     one turn later, not an incorrect gate.
 #   - a captured value that itself contains an escaped quote truncates at
-#     that quote, same as any non-JSON-aware text match would.
-#   - either failure mode returns something other than what a real parser
-#     would, but every caller treats "wrong" as "absent" and falls back to a
-#     safe default: pre-edit's file_path check falls back to the apply_patch
-#     header parser, and verify's cwd lookup falls back to $PWD.
+#     that quote. This is NOT the same as the field being absent: the
+#     result is a wrong but ordinarily non-empty string, so an `[ -n ... ]`
+#     absence check does not fire and no "field missing" fallback runs.
+#     verify's cwd lookup is not saved by falling back to $PWD - it is saved
+#     because a truncated path essentially never exists, so the separate
+#     `[ -d "$root" ]` check a few lines down rejects it (and, redundantly,
+#     because `vericontext verify workspace` itself treats a root that
+#     doesn't resolve to a real, readable directory as "zero documents
+#     found", reporting ok:true rather than erroring - confirmed directly
+#     against the built CLI). Do not remove `[ -d "$root" ]` as "covered by
+#     the $PWD fallback": that fallback only ever runs when cwd is absent,
+#     never when it is present-but-wrong.
+#   - pre-edit's truncated file_path is similarly NOT "absent" and does NOT
+#     fall through to the apply_patch header parser (that branch only runs
+#     when file_path is empty). A truncated, non-empty file_path is
+#     evaluated directly by the `*.md` case match. What actually makes that
+#     safe is not a fallback either - it's that pre-edit has no gating
+#     action on any path (every branch ends in `exit 0`), so a wrong match
+#     can only produce a missing or spurious advisory message, never an
+#     incorrect block.
 json_string() {
   local re="\"$1\"[[:space:]]*:[[:space:]]*\"([^\"]*)\""
   [[ "$PAYLOAD" =~ $re ]] && printf '%s' "${BASH_REMATCH[1]}"
@@ -49,17 +65,23 @@ json_is_true() {
   [[ "$PAYLOAD" =~ $re ]]
 }
 
-# A loose, non-validating sanity check that the payload is at least shaped
-# like a JSON object - not a parse, just "does it start with { once leading
-# whitespace is skipped". Used by `verify` to refuse to run at all against a
-# payload it cannot make sense of: if we can't trust anything extracted from
-# the payload, we can't trust stop_hook_active either, and running
-# verification anyway on an empty/garbage payload (cwd falling back to $PWD)
-# is exactly the unbounded-loop path a malformed payload could hit twice in
-# a row. Failing open here costs one skipped verification; the git
-# pre-commit hook and CI still gate the same documents.
-looks_like_json_object() {
-  [[ "$PAYLOAD" =~ ^[[:space:]]*\{ ]]
+# A loose, non-validating check that the payload actually came from a hook
+# harness - not a parse, and deliberately more than just "does it start with
+# {": a bare leading-brace check passes on `{not-json`, which is still
+# garbage. hook_event_name is present in every real hook payload from both
+# harnesses (confirmed for Codex's Stop event specifically on the Task 1
+# probe recorded on issue #2, and present in Claude Code's payloads too), so
+# requiring it is a real discriminator, not just a shape hint. Used by
+# `verify` to refuse to run at all against a payload it cannot make sense
+# of: if we can't trust anything extracted from the payload, we can't trust
+# stop_hook_active either, and running verification anyway on an
+# empty/garbage payload (cwd extraction failing and root falling back to,
+# or truncating to, some other path) is exactly the unbounded-loop path a
+# malformed payload could hit twice in a row. Failing open here costs one
+# skipped verification; the git pre-commit hook and CI still gate the same
+# documents.
+looks_like_hook_payload() {
+  [[ "$PAYLOAD" =~ ^[[:space:]]*\{ ]] && [[ "$PAYLOAD" =~ \"hook_event_name\"[[:space:]]*: ]]
 }
 
 resolve_cli() {
@@ -120,7 +142,7 @@ case "$EVENT" in
     ;;
 
   verify)
-    looks_like_json_object || exit 0
+    looks_like_hook_payload || exit 0
 
     json_is_true stop_hook_active && exit 0
 

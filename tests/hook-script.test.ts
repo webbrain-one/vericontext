@@ -123,16 +123,18 @@ describe("vctx-hook.sh", () => {
     // this only passes because the guard returns before the CLI ever runs.
     await withTempWorkspace(async (dir) => {
       await fs.writeFile(path.join(dir, "bad.md"), "<!-- [[vctx-exists-dir:nope/]] -->\n", "utf8");
-      const r = await runHook("verify", JSON.stringify({ stop_hook_active: true, cwd: dir }), {
-        VERICONTEXT_BIN: `node ${path.resolve("dist/cli.js")}`,
-      });
+      const r = await runHook(
+        "verify",
+        JSON.stringify({ hook_event_name: "Stop", stop_hook_active: true, cwd: dir }),
+        { VERICONTEXT_BIN: `node ${path.resolve("dist/cli.js")}` },
+      );
       expect(r.code).toBe(0);
       expect(r.stderr).toBe("");
     });
   });
 
   it("exits 0 when no CLI can be resolved", async () => {
-    const r = await runHook("verify", JSON.stringify({ cwd: "/tmp" }), {
+    const r = await runHook("verify", JSON.stringify({ hook_event_name: "Stop", cwd: "/tmp" }), {
       VERICONTEXT_BIN: "",
       PATH: "/nonexistent-bin-dir",
     });
@@ -141,7 +143,7 @@ describe("vctx-hook.sh", () => {
 
   it("exits 0 when verification passes", async () => {
     await withTempWorkspace(async (dir) => {
-      const r = await runHook("verify", JSON.stringify({ cwd: dir }), {
+      const r = await runHook("verify", JSON.stringify({ hook_event_name: "Stop", cwd: dir }), {
         VERICONTEXT_BIN: `node ${path.resolve("dist/cli.js")}`,
       });
       expect(r.code).toBe(0);
@@ -151,7 +153,7 @@ describe("vctx-hook.sh", () => {
   it("exits 2 and reports on stderr when verification fails", async () => {
     await withTempWorkspace(async (dir) => {
       await fs.writeFile(path.join(dir, "bad.md"), "<!-- [[vctx-exists-dir:nope/]] -->\n", "utf8");
-      const r = await runHook("verify", JSON.stringify({ cwd: dir }), {
+      const r = await runHook("verify", JSON.stringify({ hook_event_name: "Stop", cwd: dir }), {
         VERICONTEXT_BIN: `node ${path.resolve("dist/cli.js")}`,
       });
       expect(r.code).toBe(2);
@@ -209,7 +211,39 @@ describe("vctx-hook.sh", () => {
     // be "skip verification" (exit 0), never "block".
     await withTempWorkspace(async (dir) => {
       await fs.writeFile(path.join(dir, "bad.md"), "<!-- [[vctx-exists-dir:nope/]] -->\n", "utf8");
-      const payload = `{"cwd":${JSON.stringify(dir)},"last_assistant_message":"Earlier I saw "stop_hook_active": true in the logs."}`;
+      const payload = `{"hook_event_name":"Stop","cwd":${JSON.stringify(dir)},"last_assistant_message":"Earlier I saw "stop_hook_active": true in the logs."}`;
+      const r = await runHook("verify", payload, { VERICONTEXT_BIN: `node ${path.resolve("dist/cli.js")}` });
+      expect(r.code).toBe(0);
+    });
+  });
+
+  it("fails open on a {-prefixed payload that lacks hook_event_name, even with a resolvable CLI and a failing workspace", async () => {
+    // looks_like_hook_payload requires hook_event_name specifically, not
+    // just a leading brace - `{not-json` passes a bare "starts with {"
+    // check but is still garbage. Same discrimination technique as the
+    // empty/non-JSON payload tests above: the child process's OS cwd (not
+    // the JSON payload, which here isn't even valid JSON) is set to a
+    // failing workspace, so if the gate accepted this payload, cwd
+    // extraction would fail, root would fall back to $PWD - the failing
+    // workspace - and the hook would actually exit 2.
+    await withTempWorkspace(async (dir) => {
+      await fs.writeFile(path.join(dir, "bad.md"), "<!-- [[vctx-exists-dir:nope/]] -->\n", "utf8");
+      const r = await runHook("verify", "{not-json", { VERICONTEXT_BIN: `node ${path.resolve("dist/cli.js")}` }, dir);
+      expect(r.code).toBe(0);
+    });
+  });
+
+  it("fails open when cwd's value is truncated by an embedded quote", async () => {
+    // Simulates a cwd value that itself contains a quote character partway
+    // through: json_string's capture (`[^\"]*`) stops at that quote, so the
+    // extracted "root" is a non-empty prefix of the real path, not the real
+    // path itself and not empty either - the $PWD fallback (which only
+    // fires when cwd is absent) never enters into it.
+    await withTempWorkspace(async (dir) => {
+      await fs.writeFile(path.join(dir, "bad.md"), "<!-- [[vctx-exists-dir:nope/]] -->\n", "utf8");
+      const truncated = dir.slice(0, Math.floor(dir.length / 2));
+      const rawCwdValue = `${truncated}"${dir.slice(truncated.length)}`;
+      const payload = `{"hook_event_name":"Stop","cwd":"${rawCwdValue}"}`;
       const r = await runHook("verify", payload, { VERICONTEXT_BIN: `node ${path.resolve("dist/cli.js")}` });
       expect(r.code).toBe(0);
     });
