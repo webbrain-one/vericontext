@@ -203,22 +203,30 @@ MCP 도구: `vctx_verify_workspace`를 `root`와 `in_path` 파라미터로 호�
 `pre-commit`과 `pre-push`는 같은 디렉토리의 `vctx-verify-docs`를 `$(dirname "$0")`로 찾아 실행하는
 얇은 shim이다. 세 파일을 항상 함께 설치해야 한다.
 
+> **주의:** `core.hooksPath`가 설정되어 있으면 (husky, lefthook, 또는 저장소 자체의 `.githooks/`
+> 처럼) git은 `.git/hooks/`를 완전히 무시하고 그곳에 설치된 훅은 절대 실행되지 않는다. 아래처럼
+> `git config core.hooksPath`로 실제 훅 디렉토리를 먼저 확인한 뒤 그곳에 설치한다. 또한 그 디렉토리에
+> 이미 `pre-commit` 또는 `pre-push`가 있다면 `cp`가 그것을 덮어쓰므로, 설치 전에 기존 파일이 있는지
+> 확인하고 필요하면 기존 훅과 합치거나 체이닝한다.
+
 ```bash
 # 이 프로젝트 내에서 설치
+HOOKS_DIR="$(git config core.hooksPath || echo .git/hooks)"
 cp skills/vericontext-enforcer/hooks/vctx-verify-docs \
    skills/vericontext-enforcer/hooks/pre-commit \
    skills/vericontext-enforcer/hooks/pre-push \
-   .git/hooks/
-chmod +x .git/hooks/vctx-verify-docs .git/hooks/pre-commit .git/hooks/pre-push
+   "$HOOKS_DIR/"
+chmod +x "$HOOKS_DIR/vctx-verify-docs" "$HOOKS_DIR/pre-commit" "$HOOKS_DIR/pre-push"
 ```
 
 외부 프로젝트에서 설치 (스킬이 ~/.claude/skills에 있는 경우):
 ```bash
+HOOKS_DIR="$(git config core.hooksPath || echo .git/hooks)"
 cp ~/.claude/skills/vericontext-enforcer/hooks/vctx-verify-docs \
    ~/.claude/skills/vericontext-enforcer/hooks/pre-commit \
    ~/.claude/skills/vericontext-enforcer/hooks/pre-push \
-   .git/hooks/
-chmod +x .git/hooks/vctx-verify-docs .git/hooks/pre-commit .git/hooks/pre-push
+   "$HOOKS_DIR/"
+chmod +x "$HOOKS_DIR/vctx-verify-docs" "$HOOKS_DIR/pre-commit" "$HOOKS_DIR/pre-push"
 ```
 
 > git hook은 프로젝트 전체의 모든 .md 파일(vctx 토큰 포함)을 검증한다.

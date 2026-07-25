@@ -163,6 +163,15 @@ describe("findVctxDocuments in a git work tree", () => {
       expect(await findVctxDocuments(dir)).toEqual(["untracked.md"]);
     });
   });
+
+  it("excludes a tracked document under dist/ via SCAN_EXCLUDED_DIRS", async () => {
+    await withTempDir(async (dir) => {
+      git(dir, ["init", "-q"]);
+      await write(dir, "dist/x.md", "[[vctx-exists-dir:src/]]\n");
+      git(dir, ["add", "dist/x.md"]);
+      expect(await findVctxDocuments(dir)).toEqual([]);
+    });
+  });
 });
 
 describe("findVctxDocuments outside a git work tree", () => {

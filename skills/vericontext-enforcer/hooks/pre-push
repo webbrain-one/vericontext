@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 # VeriContext pre-push hook. Install this file and vctx-verify-docs together;
-# see vctx-verify-docs for the install command.
+# see SKILL.md section 3.6 (Git Hook 설치) for the install command.
 exec "$(dirname "$0")/vctx-verify-docs" Push

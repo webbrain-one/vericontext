@@ -14,26 +14,31 @@ This module contains two source files that work together:
 ### scan.ts
 
 <!-- [[vctx-exists-file:src/verify/scan.ts]] -->
-<!-- [[vctx:src/verify/scan.ts#L1-L121@18b6c45b]] -->
+<!-- [[vctx:src/verify/scan.ts#L1-L138@22d3d070]] -->
 
 Provides workspace-level document discovery. It exports:
 
-- **`SCAN_EXCLUDED_DIRS`** -- a `Set` of directory names (`node_modules`, `.git`, `dist`, `build`, `coverage`) skipped by the filesystem-walk fallback only.
+- **`SCAN_EXCLUDED_DIRS`** -- a `Set` of directory names (`node_modules`, `.git`, `dist`, `build`, `coverage`) excluded from **both** discovery modes.
   <!-- [[vctx:src/verify/scan.ts#L8-L8@486d9776]] -->
 - **`VCTX_TOKEN_PREFIX`** -- the string `"[[vctx"` used to identify VCC tokens in text.
   <!-- [[vctx:src/verify/scan.ts#L10-L10@54664947]] -->
 - **`findVctxDocuments(root: string)`** -- returns a sorted array of relative paths (with forward slashes) to all `.md` files containing VCC tokens, choosing one of two discovery modes per call.
-  <!-- [[vctx:src/verify/scan.ts#L106-L121@a8c91df9]] -->
+  <!-- [[vctx:src/verify/scan.ts#L122-L138@f15f0055]] -->
 
 **Discovery has two modes:**
 
-1. **Git mode.** `listGitCandidates` runs `git -C <root> ls-files --cached --others --exclude-standard -z -- "*.md"`, which lists every `.md` path git considers part of the project: tracked files plus untracked files that are not gitignored. This is why a brand-new, not-yet-committed document is still verified before it is ever staged, while anything a project's own `.gitignore` excludes -- build output, local scratch, agent-tooling planning notes, or whatever else a given repository chooses to ignore -- is excluded the same way git itself already excludes it, with **no directory names hardcoded in this tool**. `SCAN_EXCLUDED_DIRS` plays no part in this mode; a project's `.gitignore` is the single source of truth for what counts as "part of the project." `-z`-delimited output is split on NUL so paths containing spaces or unusual bytes survive intact.
-   <!-- [[vctx:src/verify/scan.ts#L61-L72@e1665228]] -->
-2. **Filesystem-walk fallback.** If `root` is not inside a git work tree, `git` is not installed, or the command fails for any other reason, `findVctxDocuments` falls back to the original recursive walk -- the only place `SCAN_EXCLUDED_DIRS` applies. Falling back scans *more* than git mode would, which is the safe direction: it can never hide a document git mode would have surfaced.
-   <!-- [[vctx:src/verify/scan.ts#L12-L52@599e992a]] -->
+1. **Git mode.** `listGitCandidates` runs `git -C <root> ls-files --cached --others --exclude-standard -z -- "*.md"`, which lists every `.md` path git considers part of the project: tracked files plus untracked files that are not gitignored. This is why a brand-new, not-yet-committed document is still verified before it is ever staged, while anything a project's own `.gitignore` excludes -- build output, local scratch, agent-tooling planning notes, or whatever else a given repository chooses to ignore -- is excluded the same way git itself already excludes it. Output is NUL (`-z`) delimited and split on `\0`, so paths containing spaces or shell metacharacters survive intact; this does *not* cover non-UTF-8 filenames -- `execFile` hands back the subprocess output already decoded as a UTF-8 string, so invalid byte sequences become replacement characters, and the `lstat` that follows silently misses the real path. The candidate list is then filtered through `hasExcludedDirSegment`, which checks every directory segment of a path against `SCAN_EXCLUDED_DIRS` (so both `dist/a.md` and `pkg/dist/a.md` match on `dist`) -- so a file tracked under `dist/`, `build/`, or `coverage/` is excluded here exactly as the walk fallback would exclude it, on top of whatever `.gitignore` already excluded.
+   <!-- [[vctx:src/verify/scan.ts#L12-L19@ee37ba8c]] -->
+   <!-- [[vctx:src/verify/scan.ts#L74-L88@0e83f999]] -->
+2. **Filesystem-walk fallback.** `findVctxDocuments` falls back to the recursive walk whenever `listGitCandidates` returns `undefined` -- `root` is not inside a git work tree, `git` is not installed, or the command failed for any other reason.
+   <!-- [[vctx:src/verify/scan.ts#L122-L138@f15f0055]] -->
+   The walk itself applies `SCAN_EXCLUDED_DIRS` directly during traversal, the same five directories git mode's candidate filter also excludes.
+   <!-- [[vctx:src/verify/scan.ts#L21-L61@599e992a]] -->
+   Because both modes exclude that same set, and git mode additionally excludes whatever `.gitignore` covers, the walk is a strict superset of git mode: falling back can only ever surface more documents, never fewer.
 
-Both modes converge on the same finishing checks before a path is reported: symlinks are skipped for determinism (git mode re-`lstat`s each candidate itself, since `git ls-files` also lists tracked symlinks), a candidate is kept only if reading it turns up `VCTX_TOKEN_PREFIX`, and paths are normalized to forward slashes. A caller cannot tell which mode ran except by which files appear.
-<!-- [[vctx:src/verify/scan.ts#L74-L104@15f845d9]] -->
+Both modes converge on the same finishing checks before a path is reported: symlinks are skipped for determinism (the walk's traversal checks `entry.isSymbolicLink()` inline; git mode re-`lstat`s each candidate itself, since `git ls-files` also lists tracked symlinks), a candidate is kept only if reading it turns up `VCTX_TOKEN_PREFIX`, and paths are normalized to forward slashes. A caller cannot tell which mode ran except by which files appear.
+<!-- [[vctx:src/verify/scan.ts#L21-L61@599e992a]] -->
+<!-- [[vctx:src/verify/scan.ts#L90-L120@15f845d9]] -->
 
 ### workspace.ts
 

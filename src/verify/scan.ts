@@ -9,6 +9,15 @@ export const SCAN_EXCLUDED_DIRS = new Set(["node_modules", ".git", "dist", "buil
 
 export const VCTX_TOKEN_PREFIX = "[[vctx";
 
+// True when any directory segment of a root-relative, forward-slash path is one of
+// SCAN_EXCLUDED_DIRS -- e.g. "dist/a.md" and "pkg/dist/a.md" both match on "dist". The final
+// segment (the file name itself) is never checked, matching how the walk only tests directory
+// names, never file names, against this set.
+function hasExcludedDirSegment(relativePath: string): boolean {
+  const segments = relativePath.split("/");
+  return segments.slice(0, -1).some((segment) => SCAN_EXCLUDED_DIRS.has(segment));
+}
+
 async function walk(root: string, dir: string, found: string[]): Promise<void> {
   let entries;
   try {
@@ -56,6 +65,10 @@ async function walk(root: string, dir: string, found: string[]): Promise<void> {
 // document get verified before it is ever added, while gitignored scratch (agent-tooling
 // planning notes, local scan output, etc.) is excluded exactly the way the repository itself
 // already declares via `.gitignore` -- with no directory names hardcoded in this tool.
+// SCAN_EXCLUDED_DIRS is also applied here, on top of whatever git already excludes: `--cached`
+// lists tracked files anywhere in the tree, including ones committed under dist/, build/, or
+// coverage/, and those must be excluded here too so the walk fallback remains a strict superset
+// of this mode rather than silently surfacing fewer documents.
 // Returns undefined (rather than an empty array) when git cannot answer the question at all,
 // so the caller can fall back to a plain filesystem walk.
 async function listGitCandidates(root: string): Promise<string[] | undefined> {
@@ -65,7 +78,10 @@ async function listGitCandidates(root: string): Promise<string[] | undefined> {
       ["-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "*.md"],
       { maxBuffer: 10 * 1024 * 1024 },
     );
-    return stdout.split("\0").filter((entry) => entry.length > 0);
+    return stdout
+      .split("\0")
+      .filter((entry) => entry.length > 0)
+      .filter((entry) => !hasExcludedDirSegment(entry));
   } catch {
     return undefined;
   }
@@ -114,8 +130,9 @@ export async function findVctxDocuments(root: string): Promise<string[]> {
   }
 
   // Not a git work tree, git isn't installed, or the command failed for any other reason:
-  // fall back to the recursive walk. Falling back scans more than git mode would, which is
-  // the safe direction -- it can never hide a document that git mode would have surfaced.
+  // fall back to the recursive walk. Both modes exclude SCAN_EXCLUDED_DIRS, and git mode
+  // additionally excludes whatever .gitignore covers, so the walk is a strict superset of
+  // git mode -- falling back can only ever surface more documents, never fewer.
   await walk(resolvedRoot, resolvedRoot, found);
   return found.sort();
 }
