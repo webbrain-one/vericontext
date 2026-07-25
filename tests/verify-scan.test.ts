@@ -156,20 +156,31 @@ describe("findVctxDocuments in a git work tree", () => {
     });
   });
 
-  it("returns an untracked document that is not gitignored", async () => {
+  it("returns an untracked-but-not-ignored document and excludes an untracked-but-ignored one", async () => {
     await withTempDir(async (dir) => {
       git(dir, ["init", "-q"]);
+      await write(dir, ".gitignore", "ignored.md\n");
+      await write(dir, "ignored.md", "[[vctx-exists-dir:src/]]\n");
       await write(dir, "untracked.md", "[[vctx-exists-dir:src/]]\n");
       expect(await findVctxDocuments(dir)).toEqual(["untracked.md"]);
     });
   });
 
-  it("excludes a tracked document under dist/ via SCAN_EXCLUDED_DIRS", async () => {
+  it("excludes a tracked document under dist/ and a gitignored document elsewhere, while returning an unrelated tracked document", async () => {
     await withTempDir(async (dir) => {
       git(dir, ["init", "-q"]);
+      await write(dir, ".gitignore", "scratch/\n");
       await write(dir, "dist/x.md", "[[vctx-exists-dir:src/]]\n");
-      git(dir, ["add", "dist/x.md"]);
-      expect(await findVctxDocuments(dir)).toEqual([]);
+      await write(dir, "scratch/notes.md", "[[vctx-exists-dir:src/]]\n");
+      await write(dir, "tracked.md", "[[vctx-exists-dir:src/]]\n");
+      git(dir, ["add", "dist/x.md", "tracked.md"]);
+      // dist/x.md is absent because of the SCAN_EXCLUDED_DIRS segment filter (it is tracked,
+      // so only git mode's own filtering keeps it out). scratch/notes.md is absent because git
+      // mode never surfaces it in the first place (untracked and gitignored) -- the walk
+      // fallback does not consult .gitignore at all, so if git mode were disabled and this
+      // fell back to the walk, scratch/notes.md would leak into the result and this assertion
+      // would fail. tracked.md is asserted present so the test cannot pass by returning nothing.
+      expect(await findVctxDocuments(dir)).toEqual(["tracked.md"]);
     });
   });
 });
