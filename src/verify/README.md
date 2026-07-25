@@ -9,16 +9,34 @@ and returns an aggregate pass/fail summary.
 
 ## Files
 
+This module contains two source files that work together:
+
+### scan.ts
+
+<!-- [[vctx-exists-file:src/verify/scan.ts]] -->
+<!-- [[vctx:src/verify/scan.ts#L1-L47@eb768475]] -->
+
+Provides workspace-level document discovery. It exports:
+
+- **`SCAN_EXCLUDED_DIRS`** -- a `Set` of directory names to skip during traversal.
+  <!-- [[vctx:src/verify/scan.ts#L4-L4@486d9776]] -->
+- **`VCTX_TOKEN_PREFIX`** -- the string `"[[vctx"` used to identify VCC tokens in text.
+  <!-- [[vctx:src/verify/scan.ts#L6-L6@54664947]] -->
+- **`findVctxDocuments(root: string)`** -- recursively scans the workspace and returns a sorted array of relative paths (with forward slashes) to all `.md` files containing VCC tokens.
+  <!-- [[vctx:src/verify/scan.ts#L50-L54@987969be]] -->
+
+Symlinks are skipped for determinism; excluded directories (`node_modules`, `.git`, `dist`, `build`, `coverage`) are never entered.
+
 ### workspace.ts
 
 <!-- [[vctx-exists-file:src/verify/workspace.ts]] -->
 <!-- [[vctx:src/verify/workspace.ts#L1-L125@44670115]] -->
 
-The sole source file in this module. It exports two public functions:
+The document-level verification engine. It exports three public functions:
 
 #### `readVerifyText(input: VerifyInput)`
 
-<!-- [[vctx:src/verify/workspace.ts#L16-L36@be0b2396]] -->
+<!-- [[vctx:src/verify/workspace.ts#L16-L37@af980e6f]] -->
 
 Resolves the document text that will be scanned for claims. The caller must provide
 exactly one of `inPath` (a file path relative to the repository root) or `text`
@@ -61,6 +79,26 @@ After processing every token the function aggregates results into a
 | `ok_count`   | Number of claims that verified successfully     |
 | `fail_count` | Number of claims that failed                    |
 | `results`    | Per-claim detail array (`claim`, `kind`, `ok`, optional `reason`) |
+
+#### `verifyWorkspaceAll(root: string)`
+
+<!-- [[vctx:src/verify/workspace.ts#L86-L124@68dac99a]] -->
+
+Whole-workspace verification: discovers all `.md` files carrying VCC tokens via
+`findVctxDocuments` from `src/verify/scan.ts`, then verifies each one in sequence by calling
+`verifyWorkspace`. Aggregates per-document results into a `VerifyAllResult`.
+
+Returns an object with these fields:
+
+| Field | Meaning |
+|-------|---------|
+| `ok` | `true` only when every document's claims passed; `false` if any document has failures |
+| `docs_total` | Number of documents found with vctx tokens |
+| `docs_ok` | Number of documents that verified clean |
+| `docs_failed` | Number of documents with one or more failed claims |
+| `docs` | Array of per-document result objects, each carrying `path`, `ok`, `total`, `ok_count`, `fail_count`, `results`, and optional `reason` |
+
+**Critical:** The `ok` field **must be serialized first** in the returned object. A bash hook in the CI/CD pipeline detects success by testing whether the JSON output *starts with* the string `{"ok":true`. A substring search for `"ok":true` would false-positive on a passing per-document object inside a failing run. This key-ordering constraint is enforced by the type system in `types.ts` and must be preserved across any refactoring.
 
 #### `VerifyInput` interface
 
