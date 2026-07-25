@@ -19,7 +19,6 @@
   <a href="https://www.npmjs.com/package/vericontext"><img src="https://img.shields.io/npm/v/vericontext?style=flat-square&logo=npm&logoColor=white" alt="npm version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License: MIT"></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript"></a>
-  <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-compatible-8A2BE2?style=flat-square" alt="MCP compatible"></a>
   <a href="package.json"><img src="https://img.shields.io/badge/node-%3E%3D20-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node >= 20"></a>
 </p>
 <!-- BADGES:END -->
@@ -71,43 +70,55 @@ VeriContext는 문서가 코드를 인용할 때 **SHA-256 해시를 박아넣�
 
 ## 설치
 
+### Claude Code / Codex — 플러그인 (권장)
+
+Claude Code:
 ```bash
-npx skills add amsminn/vericontext --skill vericontext-enforcer
+claude plugin marketplace add amsminn/vericontext
+claude plugin install vericontext@vericontext
 ```
 
-사용 중인 에이전트(Claude Code, Codex, Antigravity, Cursor, Windsurf, OpenCode 등)를 자동 감지하고 알맞은 경로에 설치한다. [40개 이상의 에이전트](https://github.com/vercel-labs/skills) 지원.
+Codex:
+```bash
+codex plugin marketplace add amsminn/vericontext
+codex plugin add vericontext@vericontext
+```
+
+플러그인은 스킬과 hook을 함께 설치한다. 설치하면 에이전트가 자동으로:
+- 문서에서 코드를 참조할 때 `[[vctx:...]]` 인용 삽입
+- 턴이 끝날 때마다 `vericontext verify workspace` 실행
+- 오래된 인용 발견 시 업데이트 요청
+
+### 다른 에이전트 — 스킬만
+
+```bash
+npx skills add amsminn/vericontext --skill vericontext
+```
+
+사용 중인 에이전트(Claude Code, Codex, Antigravity, Cursor, Windsurf, OpenCode 등)를 자동 감지하고 알맞은 경로에 설치한다. [40개 이상의 에이전트](https://github.com/vercel-labs/skills) 지원. 스킬은 citation 규칙만 가지고 있고 hook은 없으므로 강제력이 없다 — 작업이 끝나면 직접 검증한다:
+
+```bash
+npx vericontext verify workspace --root . --all --json
+```
 
 ```bash
 # 삭제
-npx skills remove vericontext-enforcer
+npx skills remove vericontext
 ```
-
-설치하면 에이전트가 자동으로:
-- 문서에서 코드를 참조할 때 `[[vctx:...]]` 인용 삽입
-- 커밋 전에 `vctx_verify_workspace` 실행
-- 오래된 인용 발견 시 업데이트 요청
 
 <details>
 <summary>에이전트별 수동 설치</summary>
 
-스킬은 `skills/vericontext-enforcer/SKILL.md`에 있다. 에이전트에 맞는 경로에 복사:
+스킬은 `skills/vericontext/SKILL.md`에 있다. 에이전트에 맞는 경로에 복사:
 
-| 에이전트 | 스킬 경로 | MCP 별도 설정? |
-|---------|-----------|---------------|
-| **Claude Code** | `.claude/skills/vericontext-enforcer/` | 불필요 |
-| **Antigravity** | `~/.gemini/antigravity/skills/vericontext-enforcer/` | 불필요 |
-| **Codex** | `.codex/skills/vericontext-enforcer/` | 필요 |
-| **Cursor** | `.cursor/rules/vericontext.mdc` | 필요 |
-| **Windsurf** | `.windsurf/rules/vericontext.md` | 필요 |
-| **OpenCode** | 프로젝트 rules | 필요 |
-
-MCP가 필요한 에이전트는 설정에 서버 추가:
-
-```json
-{ "mcpServers": { "vericontext": { "command": "npx", "args": ["-y", "vericontext", "mcp"] } } }
-```
-
-MCP 도구: `vctx_cite`, `vctx_claim`, `vctx_verify_workspace`
+| 에이전트 | 스킬 경로 |
+|---------|-----------|
+| **Claude Code** | `.claude/skills/vericontext/` |
+| **Antigravity** | `~/.gemini/antigravity/skills/vericontext/` |
+| **Codex** | `.codex/skills/vericontext/` |
+| **Cursor** | `.cursor/rules/vericontext.mdc` |
+| **Windsurf** | `.windsurf/rules/vericontext.md` |
+| **OpenCode** | 프로젝트 rules |
 
 </details>
 
@@ -137,7 +148,7 @@ MCP 도구: `vctx_cite`, `vctx_claim`, `vctx_verify_workspace`
 | 디렉토리 존재 | `[ [vctx-exists-dir:path/] ]` | `[ [vctx-exists-dir:src/] ]` |
 | 부재 | `[ [vctx-missing:path] ]` | `[ [vctx-missing:tmp-output/] ]` |
 
-> **파일을 언급하면 반드시 해시한다.** 파일의 역할, 코드, 존재 여부 — 어떤 수준이든 `vctx_cite`로 전체 파일을 해시한다. 디렉토리만 `exists-dir` claim을 사용한다.
+> **파일을 언급하면 반드시 해시한다.** 파일의 역할, 코드, 존재 여부 — 어떤 수준이든 `vericontext cite`로 전체 파일을 해시한다. 디렉토리만 `exists-dir` claim을 사용한다.
 
 ## CLI 레퍼런스
 

@@ -19,7 +19,6 @@
   <a href="https://www.npmjs.com/package/vericontext"><img src="https://img.shields.io/npm/v/vericontext?style=flat-square&logo=npm&logoColor=white" alt="npm version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License: MIT"></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript"></a>
-  <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-compatible-8A2BE2?style=flat-square" alt="MCP compatible"></a>
   <a href="package.json"><img src="https://img.shields.io/badge/node-%3E%3D20-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node >= 20"></a>
 </p>
 <!-- BADGES:END -->
@@ -71,43 +70,55 @@ The auth module handles login.
 
 ## Setup
 
+### Claude Code / Codex — plugin (recommended)
+
+Claude Code:
 ```bash
-npx skills add amsminn/vericontext --skill vericontext-enforcer
+claude plugin marketplace add amsminn/vericontext
+claude plugin install vericontext@vericontext
 ```
 
-Auto-detects your agent (Claude Code, Codex, Antigravity, Cursor, Windsurf, OpenCode, ...) and installs to the right path. Supports [40+ agents](https://github.com/vercel-labs/skills).
+Codex:
+```bash
+codex plugin marketplace add amsminn/vericontext
+codex plugin add vericontext@vericontext
+```
+
+The plugin brings the skill and the hooks. Once installed, the agent automatically:
+- Inserts `[[vctx:...]]` citations when referencing code in docs
+- Runs `vericontext verify workspace` at the end of each turn
+- Flags stale citations for update
+
+### Other agents — skill only
+
+```bash
+npx skills add amsminn/vericontext --skill vericontext
+```
+
+Auto-detects your agent (Claude Code, Codex, Antigravity, Cursor, Windsurf, OpenCode, ...) and installs to the right path. Supports [40+ agents](https://github.com/vercel-labs/skills). The skill carries the citation rules but no hooks, so enforcement is advisory — run verification manually at the end of a task:
+
+```bash
+npx vericontext verify workspace --root . --all --json
+```
 
 ```bash
 # uninstall
-npx skills remove vericontext-enforcer
+npx skills remove vericontext
 ```
-
-Once installed, the agent automatically:
-- Inserts `[[vctx:...]]` citations when referencing code in docs
-- Runs `vctx_verify_workspace` before commits
-- Flags stale citations for update
 
 <details>
 <summary>Manual install per agent</summary>
 
-The skill lives at `skills/vericontext-enforcer/SKILL.md`. Copy it to the right place:
+The skill lives at `skills/vericontext/SKILL.md`. Copy it to the right place:
 
-| Agent | Skill path | MCP needed? |
-|-------|-----------|-------------|
-| **Claude Code** | `.claude/skills/vericontext-enforcer/` | No |
-| **Antigravity** | `~/.gemini/antigravity/skills/vericontext-enforcer/` | No |
-| **Codex** | `.codex/skills/vericontext-enforcer/` | Yes |
-| **Cursor** | `.cursor/rules/vericontext.mdc` | Yes |
-| **Windsurf** | `.windsurf/rules/vericontext.md` | Yes |
-| **OpenCode** | Project rules | Yes |
-
-For agents that need MCP, add to your config:
-
-```json
-{ "mcpServers": { "vericontext": { "command": "npx", "args": ["-y", "vericontext", "mcp"] } } }
-```
-
-MCP tools: `vctx_cite`, `vctx_claim`, `vctx_verify_workspace`
+| Agent | Skill path |
+|-------|-----------|
+| **Claude Code** | `.claude/skills/vericontext/` |
+| **Antigravity** | `~/.gemini/antigravity/skills/vericontext/` |
+| **Codex** | `.codex/skills/vericontext/` |
+| **Cursor** | `.cursor/rules/vericontext.mdc` |
+| **Windsurf** | `.windsurf/rules/vericontext.md` |
+| **OpenCode** | Project rules |
 
 </details>
 
@@ -137,7 +148,7 @@ Three operations, one principle: **hash it or it doesn't count.**
 | Directory exists | `[ [vctx-exists-dir:path/] ]` | `[ [vctx-exists-dir:src/] ]` |
 | Path missing | `[ [vctx-missing:path] ]` | `[ [vctx-missing:tmp-output/] ]` |
 
-> **Files always get hashed.** Any mention of a file — its role, code, or existence — uses `vctx_cite` to hash the full file. Only directories use `exists-dir` claims.
+> **Files always get hashed.** Any mention of a file — its role, code, or existence — uses `vericontext cite` to hash the full file. Only directories use `exists-dir` claims.
 
 ## CLI Reference
 

@@ -22,7 +22,7 @@ vericontext/
 ├── tests/                  # Unit + e2e tests (69 tests across 7 files)
 ├── scripts/
 │   └── mcp-smoke.ts        # MCP protocol smoke test
-└── skills/                 # Distributable agent skill (vericontext-enforcer)
+└── skills/                 # Distributable agent skill (vericontext)
 ```
 <!-- [[vctx-exists-dir:src/]] -->
 <!-- [[vctx-exists-dir:src/core/]] -->
@@ -97,7 +97,7 @@ When writing or editing `.md` files in this project:
 - Do not print non-protocol logs to stdout in MCP mode
 - Do not add prompt/LLM summarization behaviors to core primitives
 - Do not introduce nondeterministic hashing inputs (encoding or EOL drift)
-- Do not use `exists-file` claims — hash the file with `vctx_cite` instead
+- Do not use `exists-file` claims — hash the file with `vericontext cite` instead
 
 ## Commands
 
