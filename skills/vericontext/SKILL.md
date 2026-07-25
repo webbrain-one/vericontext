@@ -67,7 +67,7 @@ vericontext claim --root <project-root> --kind exists-dir --path src/ --json
 **패턴 B — 섹션 끝 (설명 문단 뒤에 사용):**
 
 검증 로직은 claim 단위로 원자적으로 동작한다. 하나라도 실패하면 전체 결과가 `ok: false`가 된다.
-<!-- [[vctx:src/verify/workspace.ts#L39-L84@bf6e3670]] -->
+<!-- [[vctx:src/verify/workspace.ts#L41-L86@bf6e3670]] -->
 
 **패턴 C — 구조 선언 (프로젝트 구조 설명에 사용):**
 

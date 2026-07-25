@@ -68,4 +68,5 @@ export interface VerifyAllResult {
   docs_ok: number;
   docs_failed: number;
   docs: VerifyAllDocResult[];
+  reason?: ErrorReason;
 }

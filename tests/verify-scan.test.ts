@@ -142,6 +142,40 @@ describe("verifyWorkspaceAll", () => {
       expect(json.startsWith('{"ok":true')).toBe(true);
     });
   });
+
+  it("fails with file_missing for a root that does not exist", async () => {
+    const result = await verifyWorkspaceAll("/definitely/not/a/real/vcc-root-xyz");
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe("file_missing");
+    expect(result.docs_total).toBe(0);
+  });
+
+  it("fails with not_dir when root is a file rather than a directory", async () => {
+    await withTempDir(async (dir) => {
+      const filePath = path.join(dir, "not-a-directory.md");
+      await fs.writeFile(filePath, "hello\n", "utf8");
+      const result = await verifyWorkspaceAll(filePath);
+      expect(result.ok).toBe(false);
+      expect(result.reason).toBe("not_dir");
+      expect(result.docs_total).toBe(0);
+    });
+  });
+
+  it("still reports ok:true for a real, empty directory with nothing to check", async () => {
+    // A valid root with zero vctx documents is a legitimate clean result,
+    // not a failure - must not be conflated with "cannot check".
+    await withTempDir(async (dir) => {
+      const result = await verifyWorkspaceAll(dir);
+      expect(result.ok).toBe(true);
+      expect(result.reason).toBeUndefined();
+      expect(result.docs_total).toBe(0);
+    });
+  });
+
+  it("serializes a file_missing failure with ok first, then reason", async () => {
+    const json = JSON.stringify(await verifyWorkspaceAll("/definitely/not/a/real/vcc-root-xyz"));
+    expect(json.startsWith('{"ok":false,"reason":"file_missing"')).toBe(true);
+  });
 });
 
 describe("findVctxDocuments in a git work tree", () => {

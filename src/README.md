@@ -123,17 +123,17 @@ Handles structure claim tokens of the form `[[vctx-kind:path]]`:
 
 #### `verify/workspace.ts`
 
-<!-- [[vctx:src/verify/workspace.ts#L1-L125@44670115]] -->
+<!-- [[vctx:src/verify/workspace.ts#L1-L159@33162bc4]] -->
 
 Orchestrates end-to-end verification of a document against the workspace:
 
 - **`readVerifyText(input)`** -- accepts either an `inPath` (file under root) or `text` (inline string), but not both. Reads and normalizes the document content.
-  <!-- [[vctx:src/verify/workspace.ts#L16-L36@be0b2396]] -->
+  <!-- [[vctx:src/verify/workspace.ts#L18-L38@be0b2396]] -->
 - **`verifyWorkspace(input)`** -- the main verification function. It parses all citation tokens and structure claims from the document, then verifies each one:
   - Citation tokens are verified by re-reading the referenced file, re-hashing the line span, and comparing the first 8 hex characters.
   - Structure claims are verified via `verifyStructureKind`.
   - Returns a `VerifyWorkspaceResult` with `ok` (true only if zero failures), `total`, `ok_count`, `fail_count`, and per-claim `results`.
-  <!-- [[vctx:src/verify/workspace.ts#L39-L84@bf6e3670]] -->
+  <!-- [[vctx:src/verify/workspace.ts#L41-L86@bf6e3670]] -->
 
 ### `mcp/` -- MCP Server Adapter
 
@@ -164,7 +164,7 @@ All tool responses are returned as JSON text payloads via the `textJson` helper.
 4. **Claim** -- `generateStructureClaim()` builds a structure token; `verifyStructureKind()` checks it against the filesystem.
    <!-- [[vctx:src/cite/claim.ts#L31-L52@46a7abfb]] -->
 5. **Verify** -- `verifyWorkspace()` extracts all tokens from a document, verifies each one, and produces a summary result.
-   <!-- [[vctx:src/verify/workspace.ts#L39-L84@bf6e3670]] -->
+   <!-- [[vctx:src/verify/workspace.ts#L41-L86@bf6e3670]] -->
 
 ## Design Principles
 

@@ -15,7 +15,7 @@
 ### 예시
 ````
 [[vctx:src/cli.ts#L38-L105@2fb7c71c]]
-[[vctx:src/verify/workspace.ts#L39-L84@bf6e3670]]
+[[vctx:src/verify/workspace.ts#L41-L86@bf6e3670]]
 ````
 
 ### 검증 동작

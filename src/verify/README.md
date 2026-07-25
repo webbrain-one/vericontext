@@ -43,13 +43,13 @@ Both modes converge on the same finishing checks before a path is reported: syml
 ### workspace.ts
 
 <!-- [[vctx-exists-file:src/verify/workspace.ts]] -->
-<!-- [[vctx:src/verify/workspace.ts#L1-L125@44670115]] -->
+<!-- [[vctx:src/verify/workspace.ts#L1-L159@33162bc4]] -->
 
 The document-level verification engine. It exports three public functions:
 
 #### `readVerifyText(input: VerifyInput)`
 
-<!-- [[vctx:src/verify/workspace.ts#L16-L37@af980e6f]] -->
+<!-- [[vctx:src/verify/workspace.ts#L18-L39@af980e6f]] -->
 
 Resolves the document text that will be scanned for claims. The caller must provide
 exactly one of `inPath` (a file path relative to the repository root) or `text`
@@ -61,7 +61,7 @@ and non-files), reads it as UTF-8, and normalises line endings to `\n`.
 
 #### `verifyWorkspace(input: VerifyInput)`
 
-<!-- [[vctx:src/verify/workspace.ts#L39-L84@bf6e3670]] -->
+<!-- [[vctx:src/verify/workspace.ts#L41-L86@bf6e3670]] -->
 
 The main entry point for batch verification. It operates in three phases:
 
@@ -73,17 +73,17 @@ The main entry point for batch verification. It operates in three phases:
    and delegates each to `verifyCitation` from `src/cite/citation.ts`, which
    resolves the path, reads the file, hashes the line span, and compares the
    first 8 hex characters against the token's `hash8`.
-   <!-- [[vctx:src/verify/workspace.ts#L49-L57@b79618ad]] -->
+   <!-- [[vctx:src/verify/workspace.ts#L51-L59@b79618ad]] -->
 
 3. **Structure-claim verification** -- extracts all `[[vctx-<kind>:...]]` tokens
    via `parseStructureClaims` and delegates each to `verifyStructureKind`, which
    checks the filesystem for existence, file-ness, or directory-ness as appropriate.
-   <!-- [[vctx:src/verify/workspace.ts#L59-L71@00c9efaf]] -->
+   <!-- [[vctx:src/verify/workspace.ts#L61-L73@00c9efaf]] -->
 
 After processing every token the function aggregates results into a
 `VerifyWorkspaceResult`:
 
-<!-- [[vctx:src/verify/workspace.ts#L73-L83@fb6b18d2]] -->
+<!-- [[vctx:src/verify/workspace.ts#L75-L85@fb6b18d2]] -->
 
 | Field        | Meaning                                        |
 | ------------ | ---------------------------------------------- |
@@ -95,24 +95,36 @@ After processing every token the function aggregates results into a
 
 #### `verifyWorkspaceAll(root: string)`
 
-<!-- [[vctx:src/verify/workspace.ts#L86-L124@68dac99a]] -->
+<!-- [[vctx:src/verify/workspace.ts#L108-L158@2f31914f]] -->
 
-Whole-workspace verification: discovers all `.md` files carrying VCC tokens via
-`findVctxDocuments` from `src/verify/scan.ts`, then verifies each one in sequence by calling
+Whole-workspace verification. Before anything is scanned, `root` itself is checked with
+`fs.stat`: a root that does not exist fails with `file_missing`; a root that exists but is
+not a directory (a file passed by mistake, for instance) fails with `not_dir`. Both are
+reported through the same object, with a top-level `reason` field alongside `ok: false` --
+this is the caller's job to earn `ok: true`, not the scan's: `findVctxDocuments` (and the
+git/walk scan underneath it) reasonably treats an unreadable or nonexistent root as "found
+nothing" for its own narrower purpose, but that must not be read upward as "nothing to
+check, so nothing failed." A `--root` that is merely a valid, empty directory is a
+different, legitimate case -- `ok: true` with `docs_total: 0` -- and must not be conflated
+with the root being unusable.
+
+Only once that check passes does it discover all `.md` files carrying VCC tokens via
+`findVctxDocuments` from `src/verify/scan.ts`, then verify each one in sequence by calling
 `verifyWorkspace`. Aggregates per-document results into a `VerifyAllResult`.
 
 Returns an object with these fields:
 
 | Field | Meaning |
 |-------|---------|
-| `ok` | `true` only when every document's claims passed; `false` if any document has failures |
-| `docs_total` | Number of documents found with vctx tokens |
+| `ok` | `true` only when the root itself was usable *and* every document's claims passed; `false` if the root could not be verified at all, or if any document has failures |
+| `reason` | Present only when `ok` is `false` because the root itself could not be checked (`file_missing` or `not_dir`); absent otherwise, including when `ok` is `false` due to a document-level failure |
+| `docs_total` | Number of documents found with vctx tokens (`0` when the root could not be checked at all) |
 | `docs_ok` | Number of documents that verified clean |
 | `docs_failed` | Number of documents that did not verify clean (either due to failed claims or inability to read the document; see `reason` field in per-document results for the latter) |
 | `docs` | Array of per-document result objects, each carrying `path`, `ok`, `total`, `ok_count`, `fail_count`, `results`, and optional `reason` (populated when the document could not be read at all) |
 
-**Critical:** The `ok` field **must be serialized first** in the returned object. An end-of-turn agent hook (forthcoming) detects success by testing whether the JSON output *starts with* the string `{"ok":true`. A substring search for `"ok":true` would false-positive on a passing per-document object inside a failing run. This key ordering comes directly from the construction order of the return statement's object literal in `verifyWorkspaceAll`:
-<!-- [[vctx:src/verify/workspace.ts#L118-L124@07c8a212]] -->
+**Critical:** The `ok` field **must be serialized first** in the returned object, in every branch -- both the early root-check failure and the normal aggregate return. An end-of-turn agent hook detects success by testing whether the JSON output *starts with* the string `{"ok":true`, and failure by `{"ok":false`. A substring search for `"ok":true` would false-positive on a passing per-document object inside a failing run. This key ordering comes directly from the construction order of each return statement's object literal in `verifyWorkspaceAll`:
+<!-- [[vctx:src/verify/workspace.ts#L152-L158@07c8a212]] -->
 Both directions of that prefix contract are guarded by dedicated vitest cases. One builds a workspace containing a failing document and asserts the serialized JSON starts with `{"ok":false`:
 <!-- [[vctx:tests/verify-scan.test.ts#L127-L135@2364da6b]] -->
 the other builds an all-passing workspace and asserts it starts with `{"ok":true` â€” the direction the hook's success path actually depends on:
@@ -121,7 +133,7 @@ Reordering the literal's keys makes both assertions fail loudly, not silently â€
 
 #### `VerifyInput` interface
 
-<!-- [[vctx:src/verify/workspace.ts#L10-L14@9a910450]] -->
+<!-- [[vctx:src/verify/workspace.ts#L12-L16@9a910450]] -->
 
 ```ts
 interface VerifyInput {
@@ -137,6 +149,11 @@ interface VerifyInput {
 - Any single hash mismatch marks that claim as failed with `hash_mismatch`.
 - A path that escapes the root is rejected with `path_escape`.
 - If any claim fails, the overall result has `ok: false`.
+- `verifyWorkspaceAll` never defaults to `ok: true` on a root it could not check: a
+  nonexistent `--root` fails with `file_missing`, and a `--root` that exists but is not a
+  directory fails with `not_dir` -- both before any document is scanned. A valid,
+  readable root with zero matching documents remains `ok: true`; that is a clean result,
+  not a failure to be confused with the two above.
 
 ## Module boundaries
 

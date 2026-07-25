@@ -1,3 +1,5 @@
+import fs from "node:fs/promises";
+
 import { parseCitations, verifyCitation } from "../cite/citation.js";
 import { parseStructureClaims, verifyStructureKind } from "../cite/claim.js";
 import { normalizeEol, readCanonicalText } from "../core/file.js";
@@ -83,7 +85,39 @@ export async function verifyWorkspace(input: VerifyInput): Promise<VerifyWorkspa
   };
 }
 
+// findVctxDocuments (and the git/walk scan underneath it) reasonably treats an
+// unreadable or nonexistent root as "found nothing", since that scan's own contract is
+// just "which paths carry a vctx token" -- it is not the layer that claims overall
+// success. verifyWorkspaceAll is that layer, so it must earn `ok: true` rather than
+// default to it: a bad root is checked here, before any scanning happens, and reported
+// as a failure distinct from "a real root with nothing to check" (which is `ok: true`,
+// docs_total: 0 -- a legitimate clean result, not an error).
+async function statRoot(root: string): Promise<{ ok: true } | { ok: false; reason: ErrorReason }> {
+  let stats;
+  try {
+    stats = await fs.stat(root);
+  } catch {
+    return { ok: false, reason: "file_missing" };
+  }
+  if (!stats.isDirectory()) {
+    return { ok: false, reason: "not_dir" };
+  }
+  return { ok: true };
+}
+
 export async function verifyWorkspaceAll(root: string): Promise<VerifyAllResult> {
+  const rootCheck = await statRoot(root);
+  if (!rootCheck.ok) {
+    return {
+      ok: false,
+      reason: rootCheck.reason,
+      docs_total: 0,
+      docs_ok: 0,
+      docs_failed: 0,
+      docs: [],
+    };
+  }
+
   const paths = await findVctxDocuments(root);
   const docs: VerifyAllDocResult[] = [];
 
