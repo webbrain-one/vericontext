@@ -33,6 +33,6 @@ silently — but that only catches the version *numbers* disagreeing, not the re
 *ordering*. Order every release the same way: `npm publish` first, then whatever docs or
 announcement point people at `claude plugin install` / `codex plugin add`.
 <!-- [[vctx:plugins/vericontext/hooks/vctx-hook.sh#L1-L174@1943c60f]] -->
-<!-- [[vctx:plugins/vericontext/hooks/VERSION#L1-L1@196666d6]] -->
+<!-- [[vctx:plugins/vericontext/hooks/VERSION#L1-L1@55061353]] -->
 <!-- [[vctx:tests/manifest-consistency.test.ts#L180-L190@e716df2b]] -->
-<!-- [[vctx:package.json#L1-L52@cf310d32]] -->
+<!-- [[vctx:package.json#L1-L52@5acc75d6]] -->

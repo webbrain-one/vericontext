@@ -72,7 +72,7 @@ commit and was never measured. Removed, guarded by a test, reversible only on ev
 
 ## Near-Miss Detection
 
-**Status: open.** Not yet filed as a decision, because the fix is not obvious.
+**Status: open.** Tracked in issue #7.
 
 A citation-shaped string that is not a valid token degrades silently to prose. Five such tokens
 shipped in this repository's own documentation — brackets omitted, hashes correct — and
@@ -95,7 +95,7 @@ What a fix has to get right:
 
 ## `exists-file` Migration
 
-**Status: open, low priority.**
+**Status: open, low priority.** Tracked in issue #8.
 
 [ADR-0007](adr/0007-hash-whole-files-instead-of-exists-file.md) prohibits `exists-file` in favor
 of whole-file hashes, and the shipped skill states it in five places. This repository does not yet

@@ -65,8 +65,8 @@ not predicted from documentation.
 
 `tests/manifest-consistency.test.ts` pins both sides, and its test name states why. A change
 that makes it fail is reintroducing the bug.
-<!-- [[vctx:plugins/vericontext/.claude-plugin/plugin.json#L1-L13@c595dc6f]] -->
-<!-- [[vctx:plugins/vericontext/.codex-plugin/plugin.json#L1-L29@4692c55d]] -->
+<!-- [[vctx:plugins/vericontext/.claude-plugin/plugin.json#L1-L13@6687b4f0]] -->
+<!-- [[vctx:plugins/vericontext/.codex-plugin/plugin.json#L1-L29@3d2aa07d]] -->
 
 Full reasoning: [ADR-0004](../adr/0004-both-marketplace-manifests-cc-omits-hooks.md).
 

@@ -60,8 +60,8 @@ plugin entirely — *"Duplicate hooks file detected"*). Codex's **must** declare
 `tests/manifest-consistency.test.ts` pins both sides; a change that makes it fail is
 reintroducing the bug.
 See [ADR-0004](docs/adr/0004-both-marketplace-manifests-cc-omits-hooks.md).
-<!-- [[vctx:plugins/vericontext/.claude-plugin/plugin.json#L1-L13@c595dc6f]] -->
-<!-- [[vctx:plugins/vericontext/.codex-plugin/plugin.json#L1-L29@4692c55d]] -->
+<!-- [[vctx:plugins/vericontext/.claude-plugin/plugin.json#L1-L13@6687b4f0]] -->
+<!-- [[vctx:plugins/vericontext/.codex-plugin/plugin.json#L1-L29@3d2aa07d]] -->
 <!-- [[vctx:tests/manifest-consistency.test.ts#L221-L241@2ff18882]] -->
 
 ## Conventions
@@ -128,5 +128,5 @@ npm run sync          # regenerate the plugin's skill copy
 <!-- [[vctx-exists-dir:dist/]] -->
 <!-- [[vctx:vitest.config.ts#L1-L8@d56db7e2]] -->
 <!-- [[vctx:tsup.config.ts#L1-L16@955f486b]] -->
-<!-- [[vctx:package.json#L1-L52@cf310d32]] -->
+<!-- [[vctx:package.json#L1-L52@5acc75d6]] -->
 <!-- [[vctx:tsconfig.json#L1-L15@2ad7d213]] -->

@@ -76,7 +76,7 @@ Six, pinned equal by `tests/manifest-consistency.test.ts`:
 6. the built CLI, which reads `package.json` at build time through tsup `define`
 
 `npm version` updates only the first. The test catches the rest, and has.
-<!-- [[vctx:package.json#L1-L52@cf310d32]] -->
+<!-- [[vctx:package.json#L1-L52@5acc75d6]] -->
 
 ## What Ships
 

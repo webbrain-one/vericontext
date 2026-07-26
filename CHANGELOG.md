@@ -1,5 +1,64 @@
 # Changelog
 
+## [0.3.0] - 2026-07-26
+
+### Breaking
+
+- **`vericontext mcp` is removed.** The MCP server is gone, along with the `mcp:smoke`
+  script. If you registered it by hand in an agent config, remove that entry and use the
+  CLI workflow now documented in `references/cross-agent-setup.md`. The command fails
+  loudly rather than degrading silently. Plugin users are unaffected — the plugin never
+  registered a server.
+
+  Why: it could only ever be advisory, because hooks cannot call MCP tools, so it
+  duplicated the shell CLI's reach without adding a gate — in a tool whose whole claim is
+  that advice does not hold. Every MCP-capable agent can run a shell command, so no user
+  could reach the capability through MCP and not through `npx vericontext cite`; the gain
+  was ergonomic and was paid for with a hand-edited JSON config. Its original rationale
+  contradicted itself in the first commit, and no measurement ever showed it improved
+  citation compliance. Full reasoning in `docs/adr/0002-cli-is-the-interface-mcp-is-not.md`.
+
+### Added
+
+- **`docs/` is now the design SSOT**, committed and verified with the tool itself: 17
+  documents covering foundation, token format, verification, enforcement, distribution,
+  two measurement records, seven ADRs, and a roadmap. `.gitignore` said `docs` with no
+  trailing slash, which ignored the entire tree — which is why the design record had been
+  living in GitHub issues. Narrowed to `docs/superpowers/`.
+- **Rules-file agents get a real workflow.** Cursor, Windsurf and OpenCode receive project
+  instructions as text and no hooks. `references/cross-agent-setup.md` now carries the CLI
+  invocations to paste into a rules file, and states plainly that this is advisory — with
+  the git hook named as the only gate that does not depend on the agent cooperating. This
+  is what 0.2.0 removed without replacing and 0.2.1 papered over by restoring MCP guidance.
+
+### Fixed
+
+- **Five citations that were never being verified.** `3fe0cdc` wrote them as
+  `<!-- vctx:… -->` instead of `<!-- [​[vctx:…]] -->`. Hashes and ranges were correct; the
+  brackets were not, so all five parsed as ordinary prose. `AGENTS.md` was checking 22
+  tokens where it should have checked 25, `CONTRIBUTING.md` 2 of 4 — and `npm run verify`
+  passed the whole time, because there was nothing there to fail. This exposes a real gap
+  in the tool, not just a typo: fail-closed applies only to tokens the parser recognizes.
+  Tracked as #7.
+- **Illustrative example tokens are now escaped everywhere, not just in shipped documents.**
+  An illustration asserts nothing by intent, so it must assert nothing in fact. The design
+  documents discuss the grammar constantly, and every unescaped example in them was a live
+  claim about whatever path the example happened to name. `docs/adr/0005` now separates the
+  two questions — assertion vs illustration, and ships vs does not ship — that were
+  previously conflated.
+
+### Changed
+
+- **Runtime dependencies: three → one.** `@modelcontextprotocol/sdk` and `zod` were used
+  only by the MCP server. Only `commander` remains, which matters for a tool usually
+  invoked through `npx`.
+- `AGENTS.md` no longer restates the architecture; it links to `docs/`. A second copy of
+  the design is how the `core.hooksPath` documentation bug (#1) happened in the first
+  place. Module READMEs deliberately stay beside their code, where citations bind them to it.
+- The MCP removal is guarded by a test asserting no dependency, no `mcp` keyword, no
+  `src/mcp`, no `mcpServers` in either plugin manifest, and no subcommand in the built CLI.
+  Both mutations were verified to fail the test.
+
 ## [0.2.1] - 2026-07-26
 
 ### Fixed
