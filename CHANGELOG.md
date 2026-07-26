@@ -24,14 +24,18 @@
 - **Plugin distribution for Claude Code and Codex.** One plugin payload under
   `plugins/vericontext/`, reachable from each harness's own official marketplace path.
 - **`verify workspace --all`** — verifies every document under a root that carries a vctx
-  token, in one process. In a git work tree, coverage follows the project's own `.gitignore`
-  and stops at nested repository boundaries; outside one, it falls back to excluding only
-  `node_modules`, `.git`, `dist`, `build`, and `coverage`. Symlinks are skipped in both modes.
+  token, in one process. When `git ls-files` can answer (a git work tree, `git` succeeds),
+  coverage follows `git ls-files --exclude-standard` — the project's `.gitignore`,
+  `.git/info/exclude`, and the user's global excludes file all apply — and stops at nested
+  repository boundaries. When it can't (not a git work tree, `git` missing, or any other
+  failure), it falls back to excluding only `node_modules`, `.git`, `dist`, `build`, and
+  `coverage`. Symlinks are skipped in both modes.
 - **End-of-turn verification.** A `Stop` hook runs `--all` and hands failures back to the
   agent, replacing the old "the agent is supposed to remember" workflow step. On Claude Code
   this is automatic once the plugin is installed. **On Codex it is not automatic**: hooks are
   trust-gated per hook source, and `codex exec` skips an untrusted hook silently until a
-  one-time interactive `codex` session grants trust (see the README's Codex note under Setup).
+  one-time interactive `codex` session grants trust — measured as working whether or not the
+  project directory was already trusted (see the README's Codex note under Setup).
 
 ### Fixed
 

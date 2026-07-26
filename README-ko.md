@@ -85,8 +85,28 @@ codex plugin add vericontext@vericontext
 ```
 
 플러그인은 스킬과 세 가지 hook을 설치한다: 문서 수정 시 citation 리마인더, 문서 작업
-서브에이전트로의 규칙 전파, 턴이 끝날 때마다 실행되는 전체 워크스페이스 자동 검증.
-그 외에 설정할 것은 없다 — MCP 서버도, config 편집도 없다.
+서브에이전트로의 규칙 전파, 턴이 끝날 때마다 실행되는 워크스페이스 검증. **Claude Code에서는
+그걸로 끝이다** — 그 외에 설정할 것은 없다, MCP 서버도, config 편집도 없다.
+
+**Codex에서는 추가로 반드시 필요한 단계가 하나 더 있다** — 안 하면 위 어느 것도 실행되지
+않는다. Codex는 hook 신뢰(trust)를 플러그인 설치와 별개로, hook 소스 단위로 게이팅한다.
+`codex plugin add` 직후에는 — 턴 종료 시 검증을 포함한 — 모든 hook이 `codex exec`를 비롯한
+모든 비대화형 실행에서 에러도 프롬프트도 없이 조용히 건너뛰어진다. 켜는 방법: 프로젝트
+디렉토리에서 대화형 `codex` 세션을 **한 번** 연다. 디렉토리가 이미 신뢰된 상태인지 여부와
+무관하게 작동한다 — 두 경우 모두 직접 측정했다: Codex는 승인되지 않은 hook이 있으면 그
+순간 세션에서 다른 무엇을 하기도 전에 **"Hooks need review"** 화면을 "Review hooks" /
+"Trust all and continue" / "Continue without trusting" 세 선택지와 함께 보여준다 — "Trust
+all and continue"를 선택한다(또는 하나씩 검토). 디렉토리가 아직 신뢰되지 않았다면 이 화면은
+별도의 디렉토리 신뢰 프롬프트 바로 다음에 나타나고, 디렉토리가 이미 신뢰된 상태였다면 이
+화면이 곧바로, 단독으로 나타난다 — 디렉토리를 신뢰 해제했다가 다시 신뢰할 필요는 없다.
+실제로 확인한 것: 이 방법으로 한 번 신뢰를 부여한 뒤 별도 플래그 없이 바로 `codex exec`를
+실행했더니 그것만으로 Stop hook이 실행됐다 — 이 승인은 `~/.codex/config.toml`에 기록되는,
+그 세션에만 한정되지 않는 사용자 레벨 설정이므로 이후 세션에도 이어질 것으로 보인다. (다만
+실제로 측정한 범위는 승인 1회 + 그 다음 비대화형 실행 1회이며, 모든 hook 이벤트나 이후의
+모든 세션을 전부 검증한 것은 아니다.) `codex plugin` 레벨의 trust 명령은 없다. 신뢰를
+부여하기 전에 hook을 비대화형으로 실행하는 유일한 방법은
+`codex exec --dangerously-bypass-hook-trust`뿐이며, Codex 자신도 이를 "이미 hook 출처를
+검증한 자동화 전용"이라고 문서화하고 있고, 이후 실행을 위한 신뢰를 영속화하지도 않는다.
 
 <details>
 <summary>다른 에이전트 (Cursor, Windsurf, Antigravity, OpenCode, …)</summary>
@@ -107,19 +127,6 @@ npx vericontext verify workspace --root . --all --json
 > 이 저장소는 두 개의 마켓플레이스 매니페스트를 갖고 있다 — `.claude-plugin/marketplace.json`과
 > `.agents/plugins/marketplace.json`. 중복이 아니다: 각 harness는 자신의 공식 경로만 읽고
 > 나머지는 무시한다.
-
-> **Codex 사용자: 추가로 한 단계가 더 필요하다 — 안 하면 강제력이 아예 켜지지 않는다.**
-> Codex는 hook 신뢰(trust)를 플러그인 설치와 별개로, hook 소스 단위로 게이팅한다. `codex
-> plugin add` 직후에는 — 이 플러그인의 핵심인 턴 종료 시 검증을 포함한 — 모든 hook이
-> `codex exec`를 비롯한 모든 비대화형 실행에서 에러도 프롬프트도 없이 조용히 건너뛰어진다.
-> 켜는 방법: 신뢰된(trusted) 디렉토리에서 대화형 `codex` 세션을 한 번 연다. 디렉토리 신뢰
-> 프롬프트를 수락하면 Codex가 **"Hooks — N hooks need review"** 화면을 보여준다 — `t`를 눌러
-> 전부 신뢰하거나(또는 Enter로 하나씩 검토·신뢰). 이 최초 1회 승인이 있어야 이후의 모든
-> 세션 — `codex exec` 포함 — 에서 hook이 실제로 실행된다. 그 전까지는 자동이 아니다.
-> `codex plugin` 레벨의 trust 명령은 없다. 신뢰를 부여하기 전에 hook을 비대화형으로 실행하는
-> 유일한 방법은 `codex exec --dangerously-bypass-hook-trust`뿐이며, Codex 자신도 이를
-> "이미 hook 출처를 검증한 자동화 전용"이라고 문서화하고 있고, 이후 실행을 위한 신뢰를
-> 영속화하지도 않는다.
 
 ## 작동 방식
 
@@ -179,13 +186,18 @@ npx vericontext verify workspace --root <dir> (--in-path <doc> | --text <text>) 
 npx vericontext verify workspace --root <dir> --all [--json]
 ```
 
-`--all`은 `<dir>` 아래에서 vctx 토큰을 가진 모든 `.md` 파일을 검증한다. 범위는 `<dir>`이
-git 워크트리인지에 따라 다르다:
-- **git 워크트리인 경우:** 프로젝트 자신의 `.gitignore`를 따른다 (추적된 파일 + `.gitignore`가
-  제외하지 않는 미추적 파일), 중첩된 저장소(submodule, vendored checkout) 경계에서 멈추며,
-  추적 중이더라도 `node_modules`, `.git`, `dist`, `build`, `coverage`는 항상 제외한다.
-- **git 워크트리가 아닌 경우** (`.git`이 없거나 `git`을 쓸 수 없는 경우): 위 다섯 디렉토리만
-  제외하는 단순 파일시스템 순회로 대체된다 — `.gitignore`는 참조하지 않는다.
+`--all`은 `<dir>` 아래에서 vctx 토큰을 가진 모든 `.md` 파일을 검증한다. 범위는 `<dir>`에서
+`git ls-files`가 답을 낼 수 있는지에 따라 다르다:
+- **답을 낼 수 있는 경우** (git 워크트리이고 `git` 실행이 성공하는 경우): `git ls-files
+  --exclude-standard` 기준을 따른다 — 즉 프로젝트 자신의 `.gitignore`뿐 아니라 저장소
+  로컬의 `.git/info/exclude`, 그리고 사용자의 **전역(global)** git excludes 파일까지
+  적용된다. 커밋된 `.gitignore` 어디에도 언급되지 않은 `.md` 파일이라도 개인 전역 excludes
+  설정에 걸리면 여전히 건너뛸 수 있다. 중첩된 저장소(submodule, vendored checkout) 경계에서
+  멈추며, 추적 중이더라도 `node_modules`, `.git`, `dist`, `build`, `coverage`는 항상 제외한다.
+- **답을 낼 수 없는 경우** — git 워크트리가 아니거나, `git`이 설치되어 있지 않거나, 그 외
+  어떤 이유로든 `git ls-files`가 실패하는 경우 (앞의 두 경우만이 아니다) — 위 다섯
+  디렉토리만 제외하는 단순 파일시스템 순회로 대체된다. 이 경로에서는 git의 어떤 제외
+  규칙도 적용되지 않는다.
 
 심볼릭 링크는 두 경우 모두 결정론적 해싱을 위해 건너뛴다. `--in-path`, `--text`와는 함께
 쓸 수 없다. 문서 하나라도 실패하면 종료 코드 1.

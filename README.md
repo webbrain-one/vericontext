@@ -85,9 +85,31 @@ codex plugin add vericontext@vericontext
 ```
 
 The plugin installs the skill and three hooks: a citation reminder when a document is
-edited, rule propagation to documentation subagents, and automatic whole-workspace
-verification at the end of every turn. Nothing else to configure — no MCP server, no
+edited, rule propagation to documentation subagents, and workspace verification at the end
+of every turn. **On Claude Code, that's it** — nothing else to configure, no MCP server, no
 config editing.
+
+**On Codex, one more required step**, or none of that runs. Codex trust-gates plugin hooks
+per hook source, separately from installing the plugin: right after `codex plugin add`,
+every hook — including end-of-turn verification — is silently skipped, no error, no prompt,
+under `codex exec` or any other non-interactive invocation. To turn it on, open **one**
+interactive `codex` session in the project directory. This works whether or not the
+directory itself is already trusted — measured both ways: the moment Codex has an
+unapproved hook, it shows a **"Hooks need review"** screen with three choices ("Review
+hooks", "Trust all and continue", "Continue without trusting") before you can do anything
+else in that session; pick "Trust all and continue" (or review individually). If the
+directory was not yet trusted, this screen follows right after that separate directory-trust
+prompt; if it was already trusted, this screen appears on its own, immediately — you do not
+need to untrust and retrust the directory. What was actually verified: granting trust this
+way once, then immediately running a plain `codex exec` with no extra flags, was enough for
+the Stop hook to fire with no further action — the approval is written to
+`~/.codex/config.toml`, a user-level file, not something scoped to the session that granted
+it, so it should carry forward to later sessions too. (That is the extent of what was
+measured — one approval followed by one subsequent non-interactive run — not an exhaustive
+test of every hook event or every future session.) There is no `codex plugin`-level trust
+command. The only non-interactive way to run hooks before granting trust is
+`codex exec --dangerously-bypass-hook-trust`, which Codex documents as for automation that
+already vets its hook sources, and which does not persist trust for later runs.
 
 <details>
 <summary>Other agents (Cursor, Windsurf, Antigravity, OpenCode, …)</summary>
@@ -108,20 +130,6 @@ npx vericontext verify workspace --root . --all --json
 > The repository carries two marketplace manifests — `.claude-plugin/marketplace.json` and
 > `.agents/plugins/marketplace.json`. That is not a duplicate: each harness reads only its
 > own official path and ignores the other.
-
-> **Codex users: one extra step, or enforcement never turns on.** Codex trust-gates plugin
-> hooks per hook source, separately from installing the plugin. Right after `codex plugin
-> add`, every hook — including the end-of-turn verification this plugin exists for — is
-> silently skipped, with no error and no prompt, under `codex exec` or any other
-> non-interactive invocation. To turn it on: open an interactive `codex` session once in a
-> trusted directory. After you accept the directory-trust prompt, Codex shows a **"Hooks — N
-> hooks need review"** screen; press `t` to trust all of them (or Enter to review and trust
-> them one at a time). That one-time approval is what makes every later session — including
-> `codex exec` — actually run the hook; it is not automatic before that. There is no
-> `codex plugin`-level trust command. The only non-interactive way to run hooks before
-> granting trust is `codex exec --dangerously-bypass-hook-trust`, which Codex itself
-> documents as for automation that already vets its hook sources, and which does not persist
-> trust for future runs.
 
 ## How It Works
 
@@ -182,13 +190,17 @@ npx vericontext verify workspace --root <dir> --all [--json]
 ```
 
 `--all` verifies every `.md` under `<dir>` that carries a vctx token. Coverage depends on
-whether `<dir>` is a git work tree:
-- **Git work tree:** follows the project's own `.gitignore` (tracked files, plus untracked
-  files `.gitignore` doesn't exclude), stops at nested repository boundaries (submodules,
+whether `git ls-files` can answer for `<dir>`:
+- **When it can** (a git work tree, and the `git` invocation succeeds): coverage follows
+  `git ls-files --exclude-standard`, so it honors not just the project's own `.gitignore` but
+  also repository-local `.git/info/exclude` and the user's *global* git excludes file — a
+  `.md` file none of your committed `.gitignore` rules mention can still be skipped if your
+  personal global excludes cover it. It stops at nested repository boundaries (submodules,
   vendored checkouts), and always excludes `node_modules`, `.git`, `dist`, `build`, and
   `coverage` even if they're tracked.
-- **Not a git work tree** (no `.git`, or `git` unavailable): falls back to a plain filesystem
-  walk that excludes only those five directories — `.gitignore` is not consulted.
+- **When it can't** — not a git work tree, `git` not installed, or `git ls-files` fails for
+  any other reason (not just those two cases) — it falls back to a plain filesystem walk that
+  excludes only those five directories; none of git's exclusion rules apply there.
 
 Symlinks are skipped in both modes, for deterministic hashing. Mutually exclusive with
 `--in-path` and `--text`. Exit 1 if any document fails.

@@ -58,6 +58,9 @@ during Task 8's real install, see `tests/manifest-consistency.test.ts`. Converse
 explicitly: Codex has no auto-discovery for either, and an undeclared `skills/` is silently
 dropped, exactly like a symlinked one. `tests/manifest-consistency.test.ts` pins both sides of
 this asymmetry; a change that makes it fail is reintroducing the bug, not fixing a duplicate.
+<!-- [[vctx:plugins/vericontext/.claude-plugin/plugin.json#L1-L13@1dfbc4dc]] -->
+<!-- [[vctx:plugins/vericontext/.codex-plugin/plugin.json#L1-L29@deaefca8]] -->
+<!-- [[vctx:tests/manifest-consistency.test.ts#L221-L241@2ff18882]] -->
 
 ## Module Map
 
