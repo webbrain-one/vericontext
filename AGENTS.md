@@ -58,8 +58,8 @@ during Task 8's real install, see `tests/manifest-consistency.test.ts`. Converse
 explicitly: Codex has no auto-discovery for either, and an undeclared `skills/` is silently
 dropped, exactly like a symlinked one. `tests/manifest-consistency.test.ts` pins both sides of
 this asymmetry; a change that makes it fail is reintroducing the bug, not fixing a duplicate.
-<!-- vctx:plugins/vericontext/.claude-plugin/plugin.json#L1-L13@c595dc6f -->
-<!-- vctx:plugins/vericontext/.codex-plugin/plugin.json#L1-L29@4692c55d -->
+<!-- [[vctx:plugins/vericontext/.claude-plugin/plugin.json#L1-L13@c595dc6f]] -->
+<!-- [[vctx:plugins/vericontext/.codex-plugin/plugin.json#L1-L29@4692c55d]] -->
 <!-- [[vctx:tests/manifest-consistency.test.ts#L221-L241@2ff18882]] -->
 
 ## Module Map
@@ -106,7 +106,7 @@ this asymmetry; a change that makes it fail is reintroducing the bug, not fixing
 - **CLI and MCP share the same core** — adapters (`cli.ts`, `server.ts`) are thin wrappers
 - **Deterministic hashing** — UTF-8 only, LF-normalized, symlinks and binaries skipped
 - **No stdout pollution in MCP mode** — only JSON-RPC on stdout; logs go to stderr
-<!-- vctx:package.json#L1-L56@8e5bbfd2 -->
+<!-- [[vctx:package.json#L1-L56@8e5bbfd2]] -->
 <!-- [[vctx:tsconfig.json#L1-L15@2ad7d213]] -->
 
 ## Document Verification Rules
