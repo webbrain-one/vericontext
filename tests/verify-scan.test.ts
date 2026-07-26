@@ -261,14 +261,15 @@ describe("verifyWorkspaceAll", () => {
     });
   });
 
-  // git ls-files --cached --others still exits 0 and simply omits whatever untracked files
-  // are inside a directory it cannot open while walking for --others - a warning on stderr,
-  // not a fatal error. Left unread, that omission is indistinguishable from "there was
-  // nothing there", exactly the gap the rest of this describe block closes for tracked
-  // paths and unreadable directories found by the walk fallback. This is a real fixture
-  // (real git repo, real chmod 000 directory, a real untracked token-bearing document
-  // inside it), not an assertion against the parser: if a future git ever renames this
-  // warning, this test starts failing instead of the hole reopening silently.
+  // git's own candidate listing has no way to report a directory it could not even look
+  // inside while discovering untracked files - it just omits whatever might be there, and
+  // that silence is indistinguishable from "there was nothing there" unless something else
+  // checks. A separate readability sweep (reusing the fallback walk's own readdir-failure
+  // detection) closes that gap; git check-ignore then confirms this directory isn't one git
+  // mode would have skipped anyway. This is a real fixture (real git repo, real chmod 000
+  // directory, a real untracked token-bearing document inside it), asserting
+  // verifyWorkspaceAll's actual output, not any parser: nothing here depends on a git
+  // diagnostic's wording surviving unchanged.
   it.skipIf(isRoot)(
     "fails when an untracked document sits inside a directory git could not open while scanning for untracked files",
     async () => {
@@ -285,6 +286,57 @@ describe("verifyWorkspaceAll", () => {
           expect(result.docs.find((d) => d.path === "hidden")?.reason).toBe("unreadable");
         } finally {
           await fs.chmod(path.join(dir, "hidden"), 0o700);
+        }
+      });
+    },
+  );
+
+  // The one direction this tool must not drift: a directory git mode would never have
+  // looked in anyway (gitignored) failing to open must not become a false failure. Agent
+  // tooling directories (.codex/, .claude/, .omo/, ...) are commonly gitignored and
+  // commonly have odd permissions, so this is not a contrived case.
+  it.skipIf(isRoot)("does not fail when an unreadable directory is gitignored", async () => {
+    await withTempDir(async (dir) => {
+      git(dir, ["init", "-q"]);
+      await write(dir, "src/keep.ts", "x\n");
+      await write(dir, ".gitignore", "hidden/\n");
+      await write(dir, "tracked.md", "<!-- [[vctx-exists-dir:src/]] -->\n");
+      git(dir, ["add", "tracked.md", "src/keep.ts", ".gitignore"]);
+      await write(dir, "hidden/untracked.md", "<!-- [[vctx-exists-dir:src/]] -->\n");
+      await fs.chmod(path.join(dir, "hidden"), 0o000);
+      try {
+        const result = await verifyWorkspaceAll(dir);
+        expect(result.ok).toBe(true);
+        expect(result.docs.find((d) => d.path === "hidden")).toBeUndefined();
+      } finally {
+        await fs.chmod(path.join(dir, "hidden"), 0o700);
+      }
+    });
+  });
+
+  // The case the old stderr-parsing mechanism got wrong: git's own warning text was always
+  // repo-root-relative regardless of `-C`, while its stdout (and this sweep) are relative to
+  // whatever root was actually scanned. Scanning a subdirectory of a larger repo -
+  // `--root packages/foo` in a monorepo - must name the unreadable directory relative to
+  // that scan root, not the repository's top-level root.
+  it.skipIf(isRoot)(
+    "names a path relative to the scan root, not the repository root, when scanning a subdirectory",
+    async () => {
+      await withTempDir(async (dir) => {
+        git(dir, ["init", "-q"]);
+        await write(dir, "packages/foo/src/keep.ts", "x\n");
+        await write(dir, "packages/foo/tracked.md", "<!-- [[vctx-exists-dir:src/]] -->\n");
+        git(dir, ["add", "packages/foo/tracked.md", "packages/foo/src/keep.ts"]);
+        await write(dir, "packages/foo/locked/untracked.md", "<!-- [[vctx-exists-dir:src/]] -->\n");
+        const scanRoot = path.join(dir, "packages", "foo");
+        await fs.chmod(path.join(scanRoot, "locked"), 0o000);
+        try {
+          const result = await verifyWorkspaceAll(scanRoot);
+          expect(result.ok).toBe(false);
+          expect(result.docs.find((d) => d.path === "locked")?.reason).toBe("unreadable");
+          expect(result.docs.some((d) => d.path.includes("packages"))).toBe(false);
+        } finally {
+          await fs.chmod(path.join(scanRoot, "locked"), 0o700);
         }
       });
     },

@@ -34,22 +34,30 @@ function hasExcludedDirSegment(relativePath: string): boolean {
   return segments.slice(0, -1).some((segment) => SCAN_EXCLUDED_DIRS.has(segment));
 }
 
-// Same idea as hasExcludedDirSegment, but for a path that is itself a directory (every
-// segment counts, unlike a file path's last segment, which is a filename and never checked).
-function isOrContainsExcludedDir(relativeDirPath: string): boolean {
-  return relativeDirPath.split("/").some((segment) => SCAN_EXCLUDED_DIRS.has(segment));
-}
-
-async function walk(root: string, dir: string, found: string[], problems: UnreadablePath[]): Promise<void> {
+// Recursively descends `dir`, reporting (via `problems`) every directory it cannot even
+// enumerate -- permission denied, or any other readdir failure -- as UnreadablePath. This is
+// "tried and failed", not "chose not to check": every file that might be inside such a
+// directory is invisible to us, so the caller must not read that silence as "nothing to
+// check here". SCAN_EXCLUDED_DIRS and symlinked directories are still skipped without
+// descending, exactly as before.
+//
+// `found` is optional so this same traversal serves two callers with different needs: the
+// non-git fallback passes a real array and gets full document discovery (reads and checks
+// every .md file's contents, same as always); git mode's readability sweep (see
+// sweepUnreadableDirs below) passes `undefined` because it already has its own candidate
+// list from git and only wants the directory-readability signal -- cheaply, without ever
+// touching a single file's contents.
+async function walk(
+  root: string,
+  dir: string,
+  found: string[] | undefined,
+  problems: UnreadablePath[],
+): Promise<void> {
   let entries;
   try {
     entries = await fs.readdir(dir, { withFileTypes: true });
   } catch {
-    // Cannot enumerate this directory at all (permission denied, or -- for the very first
-    // call, where dir === root -- an unreadable root). This is "tried and failed", not
-    // "chose not to check": every file that might be inside is invisible to us, so the
-    // caller must not read that silence as "nothing to check here". "." stands in for the
-    // root itself, since path.relative(root, root) is "".
+    // "." stands in for the root itself, since path.relative(root, root) is "".
     problems.push({ path: path.relative(root, dir) || ".", reason: "unreadable" });
     return;
   }
@@ -66,6 +74,12 @@ async function walk(root: string, dir: string, found: string[], problems: Unread
         continue;
       }
       await walk(root, absolutePath, found, problems);
+      continue;
+    }
+
+    if (found === undefined) {
+      // Readability-sweep mode: only directory enumeration matters here, so never even
+      // attempt to open a file's contents.
       continue;
     }
 
@@ -92,44 +106,52 @@ async function walk(root: string, dir: string, found: string[], problems: Unread
   }
 }
 
-// git prints this to stderr -- not stdout -- for a directory it could not open while
-// walking the working tree for `--others` (untracked file discovery); it is a warning, not
-// a fatal error, so `ls-files` still exits 0 and simply omits whatever untracked documents
-// might be inside. Left unparsed, that omission is indistinguishable from "nothing there",
-// which is exactly the gap this whole file exists to close. Quoted, with a trailing slash
-// git always adds for a directory. Matched with a plain string check on `LC_ALL=C` output
-// rather than trusting locale-dependent wording to stay put.
-const GIT_UNREADABLE_DIR_PREFIX = "could not open directory '";
+// git mode's counterpart to the fallback walk's own readdir-failure detection above -- reuses
+// the exact same traversal (see the `found: undefined` branch in walk) rather than
+// re-implementing directory-readability detection a second way. This exists because git's own
+// candidate listing (listGitCandidates) has no way to report a directory it could not even
+// look inside while discovering untracked files: it simply omits whatever might be there, and
+// that silence must not be read as "nothing to check". This sweep answers "which directories
+// could this scan not enumerate", nothing else -- selection of which documents to check
+// remains entirely git's job, untouched by this.
+async function sweepUnreadableDirs(root: string): Promise<UnreadablePath[]> {
+  const problems: UnreadablePath[] = [];
+  await walk(root, root, undefined, problems);
+  return problems;
+}
 
-// Every "could not open directory '<path>':" warning in stderr, path extracted and
-// normalized the same way every other path in this file is: root-relative (git already
-// reports it that way for a `-C root` invocation), forward slashes, no trailing slash (git
-// always adds one for a directory; every other entry in `unreadable`/`found` omits it, so
-// this strips it too rather than being the one inconsistent shape). Excluded-dir segments
-// are dropped for the same reason candidate files are: a directory this tool would never
-// have scanned anyway (node_modules, dist, ...) failing to open is not this tool's problem.
-function parseUnreadableDirs(stderr: string): string[] {
-  const dirs: string[] = [];
-  for (const line of stderr.split("\n")) {
-    const start = line.indexOf(GIT_UNREADABLE_DIR_PREFIX);
-    if (start === -1) {
-      continue;
-    }
-    const afterQuote = line.slice(start + GIT_UNREADABLE_DIR_PREFIX.length);
-    const end = afterQuote.indexOf("'");
-    if (end === -1) {
-      continue;
-    }
-    const normalized = afterQuote
-      .slice(0, end)
-      .replace(/\/+$/, "")
-      .split(path.sep)
-      .join("/");
-    if (normalized.length > 0 && !isOrContainsExcludedDir(normalized)) {
-      dirs.push(normalized);
-    }
+// Classifies each of the given root-relative directory paths as ignored by git (a place git
+// mode would never have looked, so its being unreadable is not this tool's problem) or not,
+// using a single batched `git check-ignore` call rather than one invocation per path. `--stdin
+// -z` on both sides of the pipe deliberately avoids any text parsing that could misread a
+// path: paths go in NUL-delimited and the matched (ignored) ones come back NUL-delimited,
+// so a directory name containing a newline -- or any other character -- can never be
+// misread, the exact class of bug a previous version of this file had via line-based stderr
+// parsing. `-C root` matches every other git invocation in this file, so there is no risk of
+// resolving a path against the wrong base.
+//
+// git overloads this command's exit code: 0 means at least one path is ignored, 1 means none
+// of them are -- a completely ordinary result (most unreadable directories are not
+// gitignored), not a failure. Anything else (git failing to run at all, an unexpected error)
+// means this genuinely cannot answer the question. Per this file's own "report over silence"
+// rule, an unclassified path is treated exactly like "confirmed not ignored": nothing is
+// filtered out, so every sweep-found path still gets reported rather than silently dropped.
+async function findIgnoredPaths(root: string, candidatePaths: string[]): Promise<Set<string>> {
+  if (candidatePaths.length === 0) {
+    return new Set();
   }
-  return dirs;
+
+  const promise = execFileAsync("git", ["-C", root, "check-ignore", "--stdin", "-z"], {
+    maxBuffer: 10 * 1024 * 1024,
+  }) as Promise<{ stdout: string; stderr: string }> & { child: import("node:child_process").ChildProcess };
+  promise.child.stdin?.end(candidatePaths.join("\0") + "\0");
+
+  try {
+    const { stdout } = await promise;
+    return new Set(stdout.split("\0").filter((entry) => entry.length > 0));
+  } catch {
+    return new Set();
+  }
 }
 
 // Asks git for every `.md` path it considers part of the project: tracked files plus
@@ -143,24 +165,17 @@ function parseUnreadableDirs(stderr: string): string[] {
 // of this mode rather than silently surfacing fewer documents.
 // Returns undefined (rather than an empty array) when git cannot answer the question at all,
 // so the caller can fall back to a plain filesystem walk.
-async function listGitCandidates(
-  root: string,
-): Promise<{ candidates: string[]; unreadableDirs: string[] } | undefined> {
+async function listGitCandidates(root: string): Promise<string[] | undefined> {
   try {
-    const { stdout, stderr } = await execFileAsync(
+    const { stdout } = await execFileAsync(
       "git",
       ["-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "*.md"],
-      // Spread process.env rather than replacing it -- an env object that doesn't include
-      // PATH breaks git resolution entirely, the same bug this task already found once.
-      // LC_ALL=C pins the warning below to English so parsing it doesn't depend on the
-      // invoking user's locale.
-      { maxBuffer: 10 * 1024 * 1024, env: { ...process.env, LC_ALL: "C" } },
+      { maxBuffer: 10 * 1024 * 1024 },
     );
-    const candidates = stdout
+    return stdout
       .split("\0")
       .filter((entry) => entry.length > 0)
       .filter((entry) => !hasExcludedDirSegment(entry));
-    return { candidates, unreadableDirs: parseUnreadableDirs(stderr) };
   } catch {
     return undefined;
   }
@@ -221,17 +236,33 @@ export async function scanVctxDocuments(root: string): Promise<ScanResult> {
   const found: string[] = [];
   const problems: UnreadablePath[] = [];
 
-  const gitResult = await listGitCandidates(resolvedRoot);
-  if (gitResult !== undefined) {
-    await collectFromRelativePaths(resolvedRoot, gitResult.candidates, found, problems);
-    // git's own warning for a directory it could not open while looking for untracked
-    // files (see parseUnreadableDirs) - the untracked-document counterpart to the
-    // tracked-but-unreadable case collectFromRelativePaths already handles above. Without
-    // this, an untracked, token-bearing .md file under an unreadable directory is simply
-    // never mentioned by git at all and would otherwise vanish with no trace.
-    for (const dir of gitResult.unreadableDirs) {
-      problems.push({ path: dir, reason: "unreadable" });
+  const gitCandidates = await listGitCandidates(resolvedRoot);
+  if (gitCandidates !== undefined) {
+    await collectFromRelativePaths(resolvedRoot, gitCandidates, found, problems);
+
+    // The untracked-document counterpart to the tracked-but-unreadable case
+    // collectFromRelativePaths already handles above: git's own candidate listing has no
+    // way to report a directory it could not even look inside while discovering untracked
+    // files, so without this, a token-bearing .md file underneath one would simply never
+    // be mentioned by git at all and vanish with no trace. The sweep only runs, and
+    // check-ignore is only invoked, when there is something to check -- the normal,
+    // all-readable path costs nothing beyond the sweep's own (unavoidable) tree walk.
+    const sweepProblems = await sweepUnreadableDirs(resolvedRoot);
+    if (sweepProblems.length > 0) {
+      const ignored = await findIgnoredPaths(
+        resolvedRoot,
+        sweepProblems.map((problem) => problem.path),
+      );
+      for (const problem of sweepProblems) {
+        // A directory git itself would never have looked in (gitignored) failing to open
+        // is not this tool's problem to report -- the same reasoning SCAN_EXCLUDED_DIRS
+        // already gets for the candidate-file side of this function.
+        if (!ignored.has(problem.path)) {
+          problems.push(problem);
+        }
+      }
     }
+
     return { paths: found.sort(), unreadable: problems };
   }
 
