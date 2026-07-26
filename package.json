@@ -36,6 +36,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "verify": "node dist/cli.js verify workspace --root . --all --json",
+    "sync": "tsx scripts/sync-plugin-skill.ts",
     "prepare": "git config core.hooksPath .githooks",
     "prepublishOnly": "npm run build",
     "mcp:smoke": "tsx scripts/mcp-smoke.ts"

@@ -17,5 +17,9 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+      - name: Plugin skill copy is in sync
+        run: |
+          npm run sync
+          git diff --exit-code -- plugins/vericontext
       - run: npm run verify
       - run: npm test

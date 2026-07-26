@@ -11,7 +11,7 @@
 ## Usage
 
 - Run via `npm run mcp:smoke`.
-<!-- [[vctx:package.json#L33-L42@f9b6616e]] -->
+<!-- [[vctx:package.json#L33-L43@1d450741]] -->
 - Scripts should be deterministic and CI-safe.
 
 ## Boundaries

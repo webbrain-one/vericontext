@@ -45,7 +45,7 @@ vericontext/
 | Workspace verify | `src/verify/workspace.ts` | `verifyWorkspace`, `readVerifyText`, `verifyWorkspaceAll` — parse all tokens, delegate to `verifyCitation`/`verifyStructureKind`, aggregate results | <!-- [[vctx:src/verify/workspace.ts#L1-L179@8f5640a2]] -->
 | MCP server | `src/mcp/server.ts` | `runMcpServer` — stdio transport, 3 tools registered | <!-- [[vctx:src/mcp/server.ts#L1-L74@649772e7]] -->
 | MCP smoke test | `scripts/mcp-smoke.ts` | Validates MCP stdio protocol hygiene | <!-- [[vctx:scripts/mcp-smoke.ts#L1-L46@ca099fc6]] -->
-| Batch verify | `package.json` (`verify` script) | `npm run verify` runs `vericontext verify workspace --root . --all --json`, scanning every `.md` file for vctx tokens | <!-- [[vctx:package.json#L33-L42@f9b6616e]] -->
+| Batch verify | `package.json` (`verify` script) | `npm run verify` runs `vericontext verify workspace --root . --all --json`, scanning every `.md` file for vctx tokens | <!-- [[vctx:package.json#L33-L43@1d450741]] -->
 
 ## Data Flow
 
@@ -76,7 +76,7 @@ vericontext/
 - **CLI and MCP share the same core** — adapters (`cli.ts`, `server.ts`) are thin wrappers
 - **Deterministic hashing** — UTF-8 only, LF-normalized, symlinks and binaries skipped
 - **No stdout pollution in MCP mode** — only JSON-RPC on stdout; logs go to stderr
-<!-- [[vctx:package.json#L1-L55@b3ccd9a0]] -->
+<!-- [[vctx:package.json#L1-L56@f8a109e0]] -->
 <!-- [[vctx:tsconfig.json#L1-L15@2ad7d213]] -->
 
 ## Document Verification Rules
