@@ -90,10 +90,11 @@ CLI를 다음 순서로 찾는다: `$VERICONTEXT_BIN`, 그다음 `PATH`의 `veri
 (`npm install -g vericontext`), 그다음 설치 없이 쓸 수 있는 대체 수단인
 `npx -y vericontext@<플러그인이 고정한 버전>`. 이 중 아무것도 못 찾으면 모든 hook이
 로드되고 실행은 되지만 조용히 아무 일도 하지 않는다 — 에러도 출력도 없이, "stale citation
-없음"과 구분이 안 된다. **지금 시점에 `vericontext@0.2.0`은 아직 npm에 올라가 있지 않아서**
-그 대체 수단이 아무것도 찾지 못한다 — 플러그인이 현재 고정한 버전이 레지스트리에 올라가기
-전까지는 전역 또는 로컬(`$VERICONTEXT_BIN`) 설치가 필요하다. 어느 쪽인지 헷갈리면 직접
-확인한다:
+없음"과 구분이 안 된다.
+
+플러그인이 고정한 버전은 npm에 올라가 있으므로 **`npx` 대체 수단이 아무 설치 없이도
+동작한다.** 전역 설치는 `npx` 첫 실행 시 다운로드를 피하려는 경우에만 의미가 있다. 어느
+쪽인지 헷갈리면 직접 확인한다:
 
 ```bash
 npx vericontext verify workspace --root . --all --json

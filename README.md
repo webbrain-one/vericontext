@@ -89,10 +89,11 @@ skill and the hooks, not the `vericontext` binary they call. Hooks resolve a CLI
 order: `$VERICONTEXT_BIN`, then `vericontext` on `PATH` (`npm install -g vericontext`), then
 `npx -y vericontext@<the version the plugin pins>` as a no-install fallback. If none of those
 resolve, every hook loads, runs, and silently does nothing — no error, no output,
-indistinguishable from "no stale citations found." **As of this writing, `vericontext@0.2.0`
-is not yet published to npm**, so that fallback cannot resolve anything; a global or local
-(`$VERICONTEXT_BIN`) install is required until whichever version the plugin currently pins is
-live on the registry. Whenever you're unsure which case you're in, settle it yourself:
+indistinguishable from "no stale citations found."
+
+The version the plugin pins is published, so **the `npx` fallback works with no install of
+any kind**. A global install is only worth it to avoid `npx`'s first-run download. Whenever
+you're unsure which case you're in, settle it yourself:
 
 ```bash
 npx vericontext verify workspace --root . --all --json
