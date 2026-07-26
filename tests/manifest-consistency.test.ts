@@ -1,20 +1,28 @@
+import { execFile } from "node:child_process";
+import type { Dirent } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 
 import { describe, expect, it } from "vitest";
+
+const execFileAsync = promisify(execFile);
 
 async function readJson(rel: string): Promise<Record<string, unknown>> {
   return JSON.parse(await fs.readFile(path.resolve(rel), "utf8")) as Record<string, unknown>;
 }
 
-interface FileEntry {
-  content: string;
-  // Git (and the payload's install instructions) only care about the
-  // user-executable bit; comparing full mode would be noise across
-  // platforms and umasks.
-  executable: boolean;
-}
+type Entry =
+  | {
+      kind: "file";
+      content: string;
+      // Git (and the payload's install instructions) only care about the
+      // user-executable bit; comparing full mode would be noise across
+      // platforms and umasks.
+      executable: boolean;
+    }
+  | { kind: "directory" };
 
 const USER_EXEC_BIT = 0o100;
 
@@ -22,25 +30,73 @@ function isUserExecutable(mode: number): boolean {
   return (mode & USER_EXEC_BIT) !== 0;
 }
 
+type RawKind = "file" | "directory" | "symlink";
+
+// Classifies a single directory entry on its own terms, independent of
+// whichever of readdir's Dirent flags or an lstat happens to answer first.
+// Two things a naive `dirent.isX()` chain gets wrong, both closed here:
+//   - Dirent's type flags can all be false when the underlying filesystem
+//     doesn't populate d_type (Node reports UV_DIRENT_UNKNOWN — documented
+//     for network filesystems and some older local ones). Falling back to
+//     `lstat`, which resolves the type directly from the inode, means a
+//     symlink is still detected as a symlink even when Dirent didn't say so.
+//   - `isFile`/`isDirectory`/`isSymbolicLink` are not exhaustive: FIFOs,
+//     sockets, character/block devices, and a still-unrecognized kind after
+//     the lstat fallback are all possible. Silently falling through for any
+//     of them would make the comparison quietly cover less than it claims
+//     to, so the final branch fails loudly instead, naming the path and
+//     making the omission a visible, actionable error rather than a gap
+//     nothing reports.
+async function classifyRaw(dirent: Dirent, full: string): Promise<RawKind> {
+  if (dirent.isSymbolicLink()) return "symlink";
+  if (dirent.isDirectory()) return "directory";
+  if (dirent.isFile()) return "file";
+
+  const lst = await fs.lstat(full);
+  if (lst.isSymbolicLink()) return "symlink";
+  if (lst.isDirectory()) return "directory";
+  if (lst.isFile()) return "file";
+
+  throw new Error(`unsupported entry kind at ${full}`);
+}
+
 // Walks a source-of-truth tree exactly the way `fs.cp(..., { dereference:
-// true })` sees it: `fs.stat` follows symlinks, so a symlinked file or
-// directory is resolved to the real content/mode it points at — the same
-// resolution `sync-plugin-skill.ts` performs on copy. A prior version of
-// this walk used `Dirent.isFile()`/`isDirectory()`, which are both false for
-// a symlink, so a source symlink was silently skipped rather than resolved —
-// exactly the input this walk must not go blind on.
-async function walkDereferenced(root: string, dir: string = root): Promise<Map<string, FileEntry>> {
+// true })` sees it: a symlinked file or directory is resolved to the real
+// content/mode it points at — the same resolution `sync-plugin-skill.ts`
+// performs on copy. Directories are recorded as entries in their own right,
+// not merely recursed into: a symlink to an *empty* directory would
+// otherwise contribute nothing to the comparison at all, so omitting its
+// dereferenced counterpart from the copy would pass unnoticed.
+async function walkDereferenced(root: string, dir: string = root): Promise<Map<string, Entry>> {
   const dirents = await fs.readdir(dir, { withFileTypes: true });
-  const out = new Map<string, FileEntry>();
+  const out = new Map<string, Entry>();
   for (const dirent of dirents) {
     const full = path.join(dir, dirent.name);
     const rel = path.relative(root, full);
-    const stat = await fs.stat(full); // follows symlinks — this IS the dereference
-    if (stat.isDirectory()) {
-      for (const [k, v] of await walkDereferenced(root, full)) out.set(k, v);
-    } else if (stat.isFile()) {
-      out.set(rel, { content: await fs.readFile(full, "utf8"), executable: isUserExecutable(stat.mode) });
+    const kind = await classifyRaw(dirent, full);
+
+    if (kind === "symlink") {
+      const target = await fs.stat(full); // follows the symlink — the dereference
+      if (target.isDirectory()) {
+        out.set(rel, { kind: "directory" });
+        for (const [k, v] of await walkDereferenced(root, full)) out.set(k, v);
+      } else if (target.isFile()) {
+        out.set(rel, { kind: "file", content: await fs.readFile(full, "utf8"), executable: isUserExecutable(target.mode) });
+      } else {
+        throw new Error(`unsupported entry kind at ${full} (symlink target is neither a file nor a directory)`);
+      }
+      continue;
     }
+
+    if (kind === "directory") {
+      out.set(rel, { kind: "directory" });
+      for (const [k, v] of await walkDereferenced(root, full)) out.set(k, v);
+      continue;
+    }
+
+    // kind === "file"
+    const stat = await fs.stat(full);
+    out.set(rel, { kind: "file", content: await fs.readFile(full, "utf8"), executable: isUserExecutable(stat.mode) });
   }
   return out;
 }
@@ -49,31 +105,40 @@ async function walkDereferenced(root: string, dir: string = root): Promise<Map<s
 // traversed or dereferenced. `sync` must never produce one in the payload —
 // a symlinked directory inside a plugin payload is the specific defect
 // measured to make Codex silently drop the skill — so the mere presence of
-// a symlink here is the failure, independent of what it points at.
+// a symlink here is the failure, independent of what it points at. Uses the
+// same classifyRaw as the source side, so a filesystem that reports unknown
+// entry types is treated identically on both sides instead of the two
+// disagreeing about what an identical tree contains.
 async function walkLiteral(
   root: string,
   dir: string = root,
-): Promise<{ files: Map<string, FileEntry>; symlinks: string[] }> {
+): Promise<{ entries: Map<string, Entry>; symlinks: string[] }> {
   const dirents = await fs.readdir(dir, { withFileTypes: true });
-  const files = new Map<string, FileEntry>();
+  const entries = new Map<string, Entry>();
   const symlinks: string[] = [];
   for (const dirent of dirents) {
     const full = path.join(dir, dirent.name);
     const rel = path.relative(root, full);
-    if (dirent.isSymbolicLink()) {
+    const kind = await classifyRaw(dirent, full);
+
+    if (kind === "symlink") {
       symlinks.push(rel);
       continue;
     }
-    if (dirent.isDirectory()) {
+
+    if (kind === "directory") {
+      entries.set(rel, { kind: "directory" });
       const sub = await walkLiteral(root, full);
-      for (const [k, v] of sub.files) files.set(k, v);
+      for (const [k, v] of sub.entries) entries.set(k, v);
       symlinks.push(...sub.symlinks);
-    } else if (dirent.isFile()) {
-      const stat = await fs.stat(full);
-      files.set(rel, { content: await fs.readFile(full, "utf8"), executable: isUserExecutable(stat.mode) });
+      continue;
     }
+
+    // kind === "file"
+    const stat = await fs.stat(full);
+    entries.set(rel, { kind: "file", content: await fs.readFile(full, "utf8"), executable: isUserExecutable(stat.mode) });
   }
-  return { files, symlinks };
+  return { entries, symlinks };
 }
 
 // Shared by the real payload check below and by the fixture-driven tests
@@ -85,14 +150,18 @@ async function expectSkillCopyMatches(srcRoot: string, copyRoot: string): Promis
   // Any symlink in the copy fails outright, regardless of target or name.
   expect(copy.symlinks).toEqual([]);
 
-  // Same file set in both directions: catches a (dereferenced) source entry
-  // missing from the copy, and a stray entry present only in the copy.
-  expect([...copy.files.keys()].sort()).toEqual([...src.keys()].sort());
+  // Same entry set in both directions — files AND directories — catches a
+  // (dereferenced) source entry missing from the copy, and a stray entry
+  // present only in the copy.
+  expect([...copy.entries.keys()].sort()).toEqual([...src.keys()].sort());
 
   for (const [rel, srcEntry] of src) {
-    const copyEntry = copy.files.get(rel);
-    expect(copyEntry?.content).toBe(srcEntry.content);
-    expect(copyEntry?.executable).toBe(srcEntry.executable);
+    const copyEntry = copy.entries.get(rel);
+    expect(copyEntry?.kind).toBe(srcEntry.kind);
+    if (srcEntry.kind === "file" && copyEntry?.kind === "file") {
+      expect(copyEntry.content).toBe(srcEntry.content);
+      expect(copyEntry.executable).toBe(srcEntry.executable);
+    }
   }
 }
 
@@ -237,6 +306,79 @@ describe("skill copy comparison — symlink and executable-bit handling", () => 
       await fs.chmod(copyFile, 0o644); // content matches; executable bit does not
 
       await expect(expectSkillCopyMatches(src, copy)).rejects.toThrow();
+    });
+  });
+
+  it("fails when a source symlink to an empty directory has no dereferenced counterpart in the copy", async () => {
+    // Recursing into an empty directory contributes zero entries on its
+    // own, so without recording the directory itself, omitting its
+    // dereferenced counterpart from the copy would leave nothing to
+    // compare and the omission would pass unnoticed.
+    await withTempTrees(async (src, copy) => {
+      const emptyDir = path.join(src, "emptydir");
+      await fs.mkdir(emptyDir, { recursive: true });
+      await fs.symlink(emptyDir, path.join(src, "linkdir"));
+
+      // A sync that copied the literal (empty) directory but dropped the
+      // symlinked one entirely.
+      await fs.mkdir(path.join(copy, "emptydir"), { recursive: true });
+
+      await expect(expectSkillCopyMatches(src, copy)).rejects.toThrow();
+    });
+  });
+
+  it("detects a copy-side symlink via the lstat fallback when Dirent's type flags are unset", async () => {
+    // On a filesystem that doesn't populate d_type (Node surfaces this as
+    // UV_DIRENT_UNKNOWN — documented for some network filesystems), a
+    // Dirent's isFile()/isDirectory()/isSymbolicLink() are all false even
+    // for a real symlink. This filesystem's real Dirents already report
+    // symlinks correctly, so a hand-built stand-in exercises the fallback
+    // that a blind Dirent would otherwise require: classifyRaw must still
+    // resolve the true kind via `lstat` on the path itself.
+    await withTempTrees(async (src, copy) => {
+      await fs.mkdir(copy, { recursive: true });
+      await fs.writeFile(path.join(copy, "a.md"), "hi\n", "utf8");
+      const linkPath = path.join(copy, "stray-link.md");
+      await fs.symlink(path.join(copy, "a.md"), linkPath);
+
+      const blindDirent = {
+        name: "stray-link.md",
+        isFile: () => false,
+        isDirectory: () => false,
+        isSymbolicLink: () => false,
+        isBlockDevice: () => false,
+        isCharacterDevice: () => false,
+        isFIFO: () => false,
+        isSocket: () => false,
+      } as unknown as Dirent;
+
+      await expect(classifyRaw(blindDirent, linkPath)).resolves.toBe("symlink");
+    });
+  });
+
+  it("fails loudly, naming the path, on an unsupported entry kind (a FIFO)", async () => {
+    // FIFOs, sockets, and device files fall through all of isFile/
+    // isDirectory/isSymbolicLink on both the Dirent and the lstat fallback.
+    // The comparison must refuse to silently skip them.
+    await withTempTrees(async (src, copy) => {
+      await fs.writeFile(path.join(src, "a.md"), "hi\n", "utf8");
+      await fs.mkdir(copy, { recursive: true });
+      await fs.writeFile(path.join(copy, "a.md"), "hi\n", "utf8");
+
+      const fifoPath = path.join(copy, "weird.fifo");
+      await execFileAsync("mkfifo", [fifoPath]);
+      try {
+        await expect(expectSkillCopyMatches(src, copy)).rejects.toThrow(
+          /unsupported entry kind at .*weird\.fifo/,
+        );
+      } finally {
+        // A FIFO is unlinked like any other directory entry — no process
+        // ever opens it for read or write, so nothing blocks on the two
+        // ends of the pipe connecting. withTempTrees's own cleanup would
+        // remove it too, but this keeps the fixture's lifetime explicit and
+        // scoped to this test regardless.
+        await fs.rm(fifoPath, { force: true });
+      }
     });
   });
 });
