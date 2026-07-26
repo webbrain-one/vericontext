@@ -19,7 +19,6 @@
   <a href="https://www.npmjs.com/package/vericontext"><img src="https://img.shields.io/npm/v/vericontext?style=flat-square&logo=npm&logoColor=white" alt="npm version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License: MIT"></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript"></a>
-  <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-compatible-8A2BE2?style=flat-square" alt="MCP compatible"></a>
   <a href="package.json"><img src="https://img.shields.io/badge/node-%3E%3D20-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node >= 20"></a>
 </p>
 <!-- BADGES:END -->
@@ -71,45 +70,81 @@ The auth module handles login.
 
 ## Setup
 
-```bash
-npx skills add amsminn/vericontext --skill vericontext-enforcer
-```
-
-Auto-detects your agent (Claude Code, Codex, Antigravity, Cursor, Windsurf, OpenCode, ...) and installs to the right path. Supports [40+ agents](https://github.com/vercel-labs/skills).
+**Claude Code**
 
 ```bash
-# uninstall
-npx skills remove vericontext-enforcer
+claude plugin marketplace add amsminn/vericontext
+claude plugin install vericontext@vericontext
 ```
 
-Once installed, the agent automatically:
-- Inserts `[[vctx:...]]` citations when referencing code in docs
-- Runs `vctx_verify_workspace` before commits
-- Flags stale citations for update
+**Codex**
+
+```bash
+codex plugin marketplace add amsminn/vericontext
+codex plugin add vericontext@vericontext
+```
+
+**Before either hook does anything, the CLI has to be resolvable.** The plugin brings the
+skill and the hooks, not the `vericontext` binary they call. Hooks resolve a CLI in this
+order: `$VERICONTEXT_BIN`, then `vericontext` on `PATH` (`npm install -g vericontext`), then
+`npx -y vericontext@<the version the plugin pins>` as a no-install fallback. If none of those
+resolve, every hook loads, runs, and silently does nothing — no error, no output,
+indistinguishable from "no stale citations found." **As of this writing, `vericontext@0.2.0`
+is not yet published to npm**, so that fallback cannot resolve anything; a global or local
+(`$VERICONTEXT_BIN`) install is required until whichever version the plugin currently pins is
+live on the registry. Whenever you're unsure which case you're in, settle it yourself:
+
+```bash
+npx vericontext verify workspace --root . --all --json
+```
+
+The plugin installs the skill and three hooks: a citation reminder when a document is
+edited, rule propagation to documentation subagents, and workspace verification at the end
+of every turn. **On Claude Code, that's it** — no MCP server, no other config, once the CLI
+prerequisite above is met.
+
+**On Codex, there's a second, separate prerequisite** on top of the CLI one above, or none
+of that runs. Codex trust-gates plugin hooks
+per hook source, separately from installing the plugin: right after `codex plugin add`,
+every hook — including end-of-turn verification — is silently skipped, no error, no prompt,
+under `codex exec` or any other non-interactive invocation. To turn it on, open **one**
+interactive `codex` session in the project directory. This works whether or not the
+directory itself is already trusted — measured both ways: the moment Codex has an
+unapproved hook, it shows a **"Hooks need review"** screen with three choices ("Review
+hooks", "Trust all and continue", "Continue without trusting") before you can do anything
+else in that session; pick "Trust all and continue" (or review individually). If the
+directory was not yet trusted, this screen follows right after that separate directory-trust
+prompt; if it was already trusted, this screen appears on its own, immediately — you do not
+need to untrust and retrust the directory. What was actually verified: granting trust this
+way once, then immediately running a plain `codex exec` with no extra flags, was enough for
+the Stop hook to fire with no further action — the approval is written to
+`~/.codex/config.toml`, a user-level file, not something scoped to the session that granted
+it, so it should carry forward to later sessions too. (That is the extent of what was
+measured — one approval followed by one subsequent non-interactive run — not an exhaustive
+test of every hook event or every future session.) There is no `codex plugin`-level trust
+command. The only non-interactive way to run hooks before granting trust is
+`codex exec --dangerously-bypass-hook-trust`, which Codex documents as for automation that
+already vets its hook sources, and which does not persist trust for later runs.
 
 <details>
-<summary>Manual install per agent</summary>
+<summary>Other agents (Cursor, Windsurf, Antigravity, OpenCode, …)</summary>
 
-The skill lives at `skills/vericontext-enforcer/SKILL.md`. Copy it to the right place:
-
-| Agent | Skill path | MCP needed? |
-|-------|-----------|-------------|
-| **Claude Code** | `.claude/skills/vericontext-enforcer/` | No |
-| **Antigravity** | `~/.gemini/antigravity/skills/vericontext-enforcer/` | No |
-| **Codex** | `.codex/skills/vericontext-enforcer/` | Yes |
-| **Cursor** | `.cursor/rules/vericontext.mdc` | Yes |
-| **Windsurf** | `.windsurf/rules/vericontext.md` | Yes |
-| **OpenCode** | Project rules | Yes |
-
-For agents that need MCP, add to your config:
-
-```json
-{ "mcpServers": { "vericontext": { "command": "npx", "args": ["-y", "vericontext", "mcp"] } } }
+```bash
+npx skills add amsminn/vericontext --skill vericontext
 ```
 
-MCP tools: `vctx_cite`, `vctx_claim`, `vctx_verify_workspace`
+The skill carries the citation rules but no hooks, so enforcement is advisory. Run
+verification yourself at the end of a task:
+
+```bash
+npx vericontext verify workspace --root . --all --json
+```
 
 </details>
+
+> The repository carries two marketplace manifests — `.claude-plugin/marketplace.json` and
+> `.agents/plugins/marketplace.json`. That is not a duplicate: each harness reads only its
+> own official path and ignores the other.
 
 ## How It Works
 
@@ -137,7 +172,7 @@ Three operations, one principle: **hash it or it doesn't count.**
 | Directory exists | `[ [vctx-exists-dir:path/] ]` | `[ [vctx-exists-dir:src/] ]` |
 | Path missing | `[ [vctx-missing:path] ]` | `[ [vctx-missing:tmp-output/] ]` |
 
-> **Files always get hashed.** Any mention of a file — its role, code, or existence — uses `vctx_cite` to hash the full file. Only directories use `exists-dir` claims.
+> **Files always get hashed.** Any mention of a file — its role, code, or existence — uses `vericontext cite` to hash the full file. Only directories use `exists-dir` claims.
 
 ## CLI Reference
 
@@ -165,6 +200,26 @@ npx vericontext claim --root <dir> --kind <kind> --path <path> [--json]
 npx vericontext verify workspace --root <dir> (--in-path <doc> | --text <text>) [--json]
 ```
 
+```bash
+npx vericontext verify workspace --root <dir> --all [--json]
+```
+
+`--all` verifies every `.md` under `<dir>` that carries a vctx token. Coverage depends on
+whether `git ls-files` can answer for `<dir>`:
+- **When it can** (a git work tree, and the `git` invocation succeeds): coverage follows
+  `git ls-files --exclude-standard`, so it honors not just the project's own `.gitignore` but
+  also repository-local `.git/info/exclude` and the user's *global* git excludes file — a
+  `.md` file none of your committed `.gitignore` rules mention can still be skipped if your
+  personal global excludes cover it. It stops at nested repository boundaries (submodules,
+  vendored checkouts), and always excludes `node_modules`, `.git`, `dist`, `build`, and
+  `coverage` even if they're tracked.
+- **When it can't** — not a git work tree, `git` not installed, or `git ls-files` fails for
+  any other reason (not just those two cases) — it falls back to a plain filesystem walk that
+  excludes only those five directories; none of git's exclusion rules apply there.
+
+Symlinks are skipped in both modes, for deterministic hashing. Mutually exclusive with
+`--in-path` and `--text`. Exit 1 if any document fails.
+
 | Exit code | Meaning |
 |-----------|---------|
 | `0` | All valid |
@@ -191,7 +246,8 @@ npx vericontext verify workspace --root <dir> (--in-path <doc> | --text <text>) 
 npx vericontext mcp
 ```
 
-Exposes `vctx_cite`, `vctx_claim`, `vctx_verify_workspace` over stdio.
+Exposes the cite, claim, and verify-workspace operations over stdio. Not part of any
+documented setup path — see [Setup](#setup) for the supported plugin/skill install.
 
 ## GitHub Actions
 
@@ -218,7 +274,7 @@ npx vericontext verify workspace --root . --in-path README.md --json
 To see how claims look in raw source, view this file with `cat README.md` or click "Raw" on GitHub.
 
 <!-- [[vctx-exists-dir:src/]] -->
-<!-- [[vctx:src/cli.ts#L1-L113@4df585c3]] -->
+<!-- [[vctx:src/cli.ts#L1-L129@d4b9cf34]] -->
 <!-- [[vctx:src/mcp/server.ts#L1-L74@649772e7]] -->
 <!-- [[vctx-missing:tmp-output]] -->
 

@@ -5,8 +5,10 @@ coverage/
 .DS_Store
 
 # agent/editor configs
-.agents/
+# .agents/ is NOT ignored — .agents/plugins/marketplace.json is the official
+# Codex plugin marketplace manifest and must be committed.
 .claude/
 .serena/
 .sisyphus/
+.superpowers/
 docs

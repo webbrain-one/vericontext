@@ -1,6 +1,6 @@
 {
   "name": "vericontext",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "description": "Deterministic, hash-based verification for docs that reference code",
   "type": "module",
   "bin": {
@@ -35,7 +35,8 @@
     "dev": "tsx src/cli.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "verify": "bash scripts/verify-docs.sh",
+    "verify": "node dist/cli.js verify workspace --root . --all --json",
+    "sync": "tsx scripts/sync-plugin-skill.ts",
     "prepare": "git config core.hooksPath .githooks",
     "prepublishOnly": "npm run build",
     "mcp:smoke": "tsx scripts/mcp-smoke.ts"

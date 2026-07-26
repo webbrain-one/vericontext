@@ -31,7 +31,7 @@ src/
 
 ### `cli.ts`
 
-<!-- [[vctx:src/cli.ts#L1-L113@4df585c3]] -->
+<!-- [[vctx:src/cli.ts#L1-L129@d4b9cf34]] -->
 
 The CLI entry point. Uses the `commander` library to register four top-level commands:
 
@@ -41,22 +41,22 @@ The CLI entry point. Uses the `commander` library to register four top-level com
 - **`mcp`** -- starts the MCP stdio server.
 
 Every command accepts `--root` (repository root) and `--json` (machine-readable output). The CLI is a thin adapter: it parses arguments, delegates to feature modules, and sets exit codes.
-<!-- [[vctx:src/cli.ts#L30-L107@43ecadbb]] -->
+<!-- [[vctx:src/cli.ts#L30-L123@7dfbbf3a]] -->
 
 ### `types.ts`
 
-<!-- [[vctx:src/types.ts#L1-L53@ed5222ec]] -->
+<!-- [[vctx:src/types.ts#L1-L54@cb735c6b]] -->
 
 Shared type contracts used across the entire codebase:
 
 - **`ErrorReason`** -- a union of all possible failure reason strings (`path_escape`, `file_missing`, `hash_mismatch`, `invalid_input`, etc.).
-  <!-- [[vctx:src/types.ts#L1-L15@8c493a69]] -->
+  <!-- [[vctx:src/types.ts#L1-L16@0a4e9d5a]] -->
 - **`StructureKind`** -- `"exists" | "exists-file" | "exists-dir" | "missing"`.
 - **`VerifyKind`** -- `"citation" | "structure"`.
 - **`VerifyResultItem`** and **`VerifyWorkspaceResult`** -- the shape of verification output including per-claim results and summary counts.
-  <!-- [[vctx:src/types.ts#L17-L34@bcfd04b7]] -->
+  <!-- [[vctx:src/types.ts#L18-L35@bcfd04b7]] -->
 - **`JsonError`**, **`CiteSuccess`**, **`ClaimSuccess`** -- typed result shapes for cite and claim operations.
-  <!-- [[vctx:src/types.ts#L36-L53@ef0400fb]] -->
+  <!-- [[vctx:src/types.ts#L37-L54@ef0400fb]] -->
 
 ### `core/` -- Deterministic Primitives
 
@@ -123,17 +123,17 @@ Handles structure claim tokens of the form `[[vctx-kind:path]]`:
 
 #### `verify/workspace.ts`
 
-<!-- [[vctx:src/verify/workspace.ts#L1-L82@147e0596]] -->
+<!-- [[vctx:src/verify/workspace.ts#L1-L179@8f5640a2]] -->
 
 Orchestrates end-to-end verification of a document against the workspace:
 
 - **`readVerifyText(input)`** -- accepts either an `inPath` (file under root) or `text` (inline string), but not both. Reads and normalizes the document content.
-  <!-- [[vctx:src/verify/workspace.ts#L14-L35@af980e6f]] -->
+  <!-- [[vctx:src/verify/workspace.ts#L18-L38@be0b2396]] -->
 - **`verifyWorkspace(input)`** -- the main verification function. It parses all citation tokens and structure claims from the document, then verifies each one:
   - Citation tokens are verified by re-reading the referenced file, re-hashing the line span, and comparing the first 8 hex characters.
   - Structure claims are verified via `verifyStructureKind`.
   - Returns a `VerifyWorkspaceResult` with `ok` (true only if zero failures), `total`, `ok_count`, `fail_count`, and per-claim `results`.
-  <!-- [[vctx:src/verify/workspace.ts#L37-L82@bf6e3670]] -->
+  <!-- [[vctx:src/verify/workspace.ts#L41-L86@bf6e3670]] -->
 
 ### `mcp/` -- MCP Server Adapter
 
@@ -164,7 +164,7 @@ All tool responses are returned as JSON text payloads via the `textJson` helper.
 4. **Claim** -- `generateStructureClaim()` builds a structure token; `verifyStructureKind()` checks it against the filesystem.
    <!-- [[vctx:src/cite/claim.ts#L31-L52@46a7abfb]] -->
 5. **Verify** -- `verifyWorkspace()` extracts all tokens from a document, verifies each one, and produces a summary result.
-   <!-- [[vctx:src/verify/workspace.ts#L37-L82@bf6e3670]] -->
+   <!-- [[vctx:src/verify/workspace.ts#L41-L86@bf6e3670]] -->
 
 ## Design Principles
 

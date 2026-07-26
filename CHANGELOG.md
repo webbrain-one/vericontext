@@ -1,5 +1,57 @@
 # Changelog
 
+## [0.2.0] - 2026-07-25
+
+### Breaking
+
+- **Skill renamed** `vericontext-enforcer` → `vericontext`. Existing installs do not migrate
+  themselves: remove the old skill first (`npx skills remove vericontext-enforcer`, or delete
+  its directory if you installed it manually) — otherwise both are installed at once, with
+  duplicate, conflicting citation instructions — then install the new one:
+  `npx skills add amsminn/vericontext --skill vericontext`, or switch to the plugin (see
+  Setup in the README).
+- **The `hooks:` block was removed from `SKILL.md` frontmatter.** Users who installed the
+  skill via `npx skills add` into Claude Code lose the write-time reminder; install the
+  plugin instead. Other agents never read that block, so nothing changes for them.
+- `skills/vericontext/hooks/` renamed to `skills/vericontext/git-hooks/`, to distinguish
+  git hook templates from the plugin's harness hooks. **No action required** if you already
+  copied `pre-commit`, `pre-push`, or `vctx-verify-docs` into your own repository's git
+  hooks — the rename moved only where a fresh install copies those files *from*; their
+  contents are unchanged, and your already-installed copies keep working as-is.
+
+### Added
+
+- **Plugin distribution for Claude Code and Codex.** One plugin payload under
+  `plugins/vericontext/`, reachable from each harness's own official marketplace path.
+- **`verify workspace --all`** — verifies every document under a root that carries a vctx
+  token, in one process. When `git ls-files` can answer (a git work tree, `git` succeeds),
+  coverage follows `git ls-files --exclude-standard` — the project's `.gitignore`,
+  `.git/info/exclude`, and the user's global excludes file all apply — and stops at nested
+  repository boundaries. When it can't (not a git work tree, `git` missing, or any other
+  failure), it falls back to excluding only `node_modules`, `.git`, `dist`, `build`, and
+  `coverage`. Symlinks are skipped in both modes.
+- **End-of-turn verification.** A `Stop` hook runs `--all` and hands failures back to the
+  agent, replacing the old "the agent is supposed to remember" workflow step. On Claude Code
+  this is automatic once the plugin is installed. **On Codex it is not automatic**: hooks are
+  trust-gated per hook source, and `codex exec` skips an untrusted hook silently until a
+  one-time interactive `codex` session grants trust — measured as working whether or not the
+  project directory was already trusted (see the README's Codex note under Setup).
+
+### Fixed
+
+- `scripts/verify-docs.sh` grepped for `[​[vctx-` and therefore skipped documents whose
+  only tokens were code citations. `npm run verify`, CI, and the repo pre-commit hook all
+  inherited that gap. Scanning now lives in the CLI with test coverage.
+- Git hook install instructions no longer assume `.git/hooks`, which git ignores entirely
+  when `core.hooksPath` is set (#1).
+
+### Changed
+
+- The plugin registers **no MCP server**. `vericontext mcp` still exists in the npm package
+  but is no longer part of any documented setup path; removal is tracked in #4.
+- Workspace scanning was triplicated across three shell scripts with three different exclude
+  lists. Two are deleted and the third is now one CLI call.
+
 ## [0.1.4] - 2026-03-03
 
 ### Bug Fixes

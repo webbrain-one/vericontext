@@ -33,7 +33,7 @@ vericontext verify workspace --root . --in-path README.md --json
 수정:
   1. 해당 파일의 현재 내용을 확인한다.
   2. 참조하려는 코드가 여전히 같은 위치에 있는지 확인한다.
-     - 같은 위치: vctx_cite를 다시 실행하여 새 hash로 교체.
+     - 같은 위치: vericontext cite를 다시 실행하여 새 hash로 교체.
      - 다른 위치: 올바른 라인 범위를 찾아 재인용.
      - 코드가 삭제됨: 문서에서 해당 참조를 제거하거나 수정.
   3. 문서의 citation 토큰을 새 것으로 교체한다.
@@ -47,7 +47,7 @@ vericontext verify workspace --root . --in-path README.md --json
   1. 파일이 이동/이름변경되었는지 확인한다.
      - 이동됨: 새 경로로 citation 재생성.
      - 삭제됨: 문서에서 해당 참조를 제거.
-  2. 해당 파일의 전체 파일 해시(vctx_cite L1~마지막 줄)도 함께 수정한다.
+  2. 해당 파일의 전체 파일 해시(vericontext cite L1~마지막 줄)도 함께 수정한다.
 ```
 
 ### 3. `range_invalid` — 라인 범위 초과

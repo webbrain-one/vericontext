@@ -19,7 +19,6 @@
   <a href="https://www.npmjs.com/package/vericontext"><img src="https://img.shields.io/npm/v/vericontext?style=flat-square&logo=npm&logoColor=white" alt="npm version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License: MIT"></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript"></a>
-  <a href="https://modelcontextprotocol.io"><img src="https://img.shields.io/badge/MCP-compatible-8A2BE2?style=flat-square" alt="MCP compatible"></a>
   <a href="package.json"><img src="https://img.shields.io/badge/node-%3E%3D20-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node >= 20"></a>
 </p>
 <!-- BADGES:END -->
@@ -71,45 +70,79 @@ VeriContext는 문서가 코드를 인용할 때 **SHA-256 해시를 박아넣�
 
 ## 설치
 
-```bash
-npx skills add amsminn/vericontext --skill vericontext-enforcer
-```
-
-사용 중인 에이전트(Claude Code, Codex, Antigravity, Cursor, Windsurf, OpenCode 등)를 자동 감지하고 알맞은 경로에 설치한다. [40개 이상의 에이전트](https://github.com/vercel-labs/skills) 지원.
+**Claude Code**
 
 ```bash
-# 삭제
-npx skills remove vericontext-enforcer
+claude plugin marketplace add amsminn/vericontext
+claude plugin install vericontext@vericontext
 ```
 
-설치하면 에이전트가 자동으로:
-- 문서에서 코드를 참조할 때 `[[vctx:...]]` 인용 삽입
-- 커밋 전에 `vctx_verify_workspace` 실행
-- 오래된 인용 발견 시 업데이트 요청
+**Codex**
+
+```bash
+codex plugin marketplace add amsminn/vericontext
+codex plugin add vericontext@vericontext
+```
+
+**어느 hook이든 실제로 뭔가 하려면, 먼저 CLI를 찾을 수 있어야 한다.** 플러그인은 스킬과
+hook을 가져오지, hook이 호출하는 `vericontext` 바이너리 자체를 가져오지는 않는다. hook은
+CLI를 다음 순서로 찾는다: `$VERICONTEXT_BIN`, 그다음 `PATH`의 `vericontext`
+(`npm install -g vericontext`), 그다음 설치 없이 쓸 수 있는 대체 수단인
+`npx -y vericontext@<플러그인이 고정한 버전>`. 이 중 아무것도 못 찾으면 모든 hook이
+로드되고 실행은 되지만 조용히 아무 일도 하지 않는다 — 에러도 출력도 없이, "stale citation
+없음"과 구분이 안 된다. **지금 시점에 `vericontext@0.2.0`은 아직 npm에 올라가 있지 않아서**
+그 대체 수단이 아무것도 찾지 못한다 — 플러그인이 현재 고정한 버전이 레지스트리에 올라가기
+전까지는 전역 또는 로컬(`$VERICONTEXT_BIN`) 설치가 필요하다. 어느 쪽인지 헷갈리면 직접
+확인한다:
+
+```bash
+npx vericontext verify workspace --root . --all --json
+```
+
+플러그인은 스킬과 세 가지 hook을 설치한다: 문서 수정 시 citation 리마인더, 문서 작업
+서브에이전트로의 규칙 전파, 턴이 끝날 때마다 실행되는 워크스페이스 검증. **Claude Code에서는,
+위 CLI 조건만 충족되면 그걸로 끝이다** — MCP 서버도, 다른 config도 없다.
+
+**Codex에서는 위 CLI 조건과는 별개로, 두 번째 필수 단계가 하나 더 있다** — 안 하면 위 어느
+것도 실행되지 않는다. Codex는 hook 신뢰(trust)를 플러그인 설치와 별개로, hook 소스 단위로
+게이팅한다.
+`codex plugin add` 직후에는 — 턴 종료 시 검증을 포함한 — 모든 hook이 `codex exec`를 비롯한
+모든 비대화형 실행에서 에러도 프롬프트도 없이 조용히 건너뛰어진다. 켜는 방법: 프로젝트
+디렉토리에서 대화형 `codex` 세션을 **한 번** 연다. 디렉토리가 이미 신뢰된 상태인지 여부와
+무관하게 작동한다 — 두 경우 모두 직접 측정했다: Codex는 승인되지 않은 hook이 있으면 그
+순간 세션에서 다른 무엇을 하기도 전에 **"Hooks need review"** 화면을 "Review hooks" /
+"Trust all and continue" / "Continue without trusting" 세 선택지와 함께 보여준다 — "Trust
+all and continue"를 선택한다(또는 하나씩 검토). 디렉토리가 아직 신뢰되지 않았다면 이 화면은
+별도의 디렉토리 신뢰 프롬프트 바로 다음에 나타나고, 디렉토리가 이미 신뢰된 상태였다면 이
+화면이 곧바로, 단독으로 나타난다 — 디렉토리를 신뢰 해제했다가 다시 신뢰할 필요는 없다.
+실제로 확인한 것: 이 방법으로 한 번 신뢰를 부여한 뒤 별도 플래그 없이 바로 `codex exec`를
+실행했더니 그것만으로 Stop hook이 실행됐다 — 이 승인은 `~/.codex/config.toml`에 기록되는,
+그 세션에만 한정되지 않는 사용자 레벨 설정이므로 이후 세션에도 이어질 것으로 보인다. (다만
+실제로 측정한 범위는 승인 1회 + 그 다음 비대화형 실행 1회이며, 모든 hook 이벤트나 이후의
+모든 세션을 전부 검증한 것은 아니다.) `codex plugin` 레벨의 trust 명령은 없다. 신뢰를
+부여하기 전에 hook을 비대화형으로 실행하는 유일한 방법은
+`codex exec --dangerously-bypass-hook-trust`뿐이며, Codex 자신도 이를 "이미 hook 출처를
+검증한 자동화 전용"이라고 문서화하고 있고, 이후 실행을 위한 신뢰를 영속화하지도 않는다.
 
 <details>
-<summary>에이전트별 수동 설치</summary>
+<summary>다른 에이전트 (Cursor, Windsurf, Antigravity, OpenCode, …)</summary>
 
-스킬은 `skills/vericontext-enforcer/SKILL.md`에 있다. 에이전트에 맞는 경로에 복사:
-
-| 에이전트 | 스킬 경로 | MCP 별도 설정? |
-|---------|-----------|---------------|
-| **Claude Code** | `.claude/skills/vericontext-enforcer/` | 불필요 |
-| **Antigravity** | `~/.gemini/antigravity/skills/vericontext-enforcer/` | 불필요 |
-| **Codex** | `.codex/skills/vericontext-enforcer/` | 필요 |
-| **Cursor** | `.cursor/rules/vericontext.mdc` | 필요 |
-| **Windsurf** | `.windsurf/rules/vericontext.md` | 필요 |
-| **OpenCode** | 프로젝트 rules | 필요 |
-
-MCP가 필요한 에이전트는 설정에 서버 추가:
-
-```json
-{ "mcpServers": { "vericontext": { "command": "npx", "args": ["-y", "vericontext", "mcp"] } } }
+```bash
+npx skills add amsminn/vericontext --skill vericontext
 ```
 
-MCP 도구: `vctx_cite`, `vctx_claim`, `vctx_verify_workspace`
+스킬은 citation 규칙만 가지고 있고 hook은 없으므로 강제력이 없다. 작업이 끝나면
+직접 검증한다:
+
+```bash
+npx vericontext verify workspace --root . --all --json
+```
 
 </details>
+
+> 이 저장소는 두 개의 마켓플레이스 매니페스트를 갖고 있다 — `.claude-plugin/marketplace.json`과
+> `.agents/plugins/marketplace.json`. 중복이 아니다: 각 harness는 자신의 공식 경로만 읽고
+> 나머지는 무시한다.
 
 ## 작동 방식
 
@@ -137,7 +170,7 @@ MCP 도구: `vctx_cite`, `vctx_claim`, `vctx_verify_workspace`
 | 디렉토리 존재 | `[ [vctx-exists-dir:path/] ]` | `[ [vctx-exists-dir:src/] ]` |
 | 부재 | `[ [vctx-missing:path] ]` | `[ [vctx-missing:tmp-output/] ]` |
 
-> **파일을 언급하면 반드시 해시한다.** 파일의 역할, 코드, 존재 여부 — 어떤 수준이든 `vctx_cite`로 전체 파일을 해시한다. 디렉토리만 `exists-dir` claim을 사용한다.
+> **파일을 언급하면 반드시 해시한다.** 파일의 역할, 코드, 존재 여부 — 어떤 수준이든 `vericontext cite`로 전체 파일을 해시한다. 디렉토리만 `exists-dir` claim을 사용한다.
 
 ## CLI 레퍼런스
 
@@ -165,6 +198,26 @@ npx vericontext claim --root <dir> --kind <kind> --path <path> [--json]
 npx vericontext verify workspace --root <dir> (--in-path <doc> | --text <text>) [--json]
 ```
 
+```bash
+npx vericontext verify workspace --root <dir> --all [--json]
+```
+
+`--all`은 `<dir>` 아래에서 vctx 토큰을 가진 모든 `.md` 파일을 검증한다. 범위는 `<dir>`에서
+`git ls-files`가 답을 낼 수 있는지에 따라 다르다:
+- **답을 낼 수 있는 경우** (git 워크트리이고 `git` 실행이 성공하는 경우): `git ls-files
+  --exclude-standard` 기준을 따른다 — 즉 프로젝트 자신의 `.gitignore`뿐 아니라 저장소
+  로컬의 `.git/info/exclude`, 그리고 사용자의 **전역(global)** git excludes 파일까지
+  적용된다. 커밋된 `.gitignore` 어디에도 언급되지 않은 `.md` 파일이라도 개인 전역 excludes
+  설정에 걸리면 여전히 건너뛸 수 있다. 중첩된 저장소(submodule, vendored checkout) 경계에서
+  멈추며, 추적 중이더라도 `node_modules`, `.git`, `dist`, `build`, `coverage`는 항상 제외한다.
+- **답을 낼 수 없는 경우** — git 워크트리가 아니거나, `git`이 설치되어 있지 않거나, 그 외
+  어떤 이유로든 `git ls-files`가 실패하는 경우 (앞의 두 경우만이 아니다) — 위 다섯
+  디렉토리만 제외하는 단순 파일시스템 순회로 대체된다. 이 경로에서는 git의 어떤 제외
+  규칙도 적용되지 않는다.
+
+심볼릭 링크는 두 경우 모두 결정론적 해싱을 위해 건너뛴다. `--in-path`, `--text`와는 함께
+쓸 수 없다. 문서 하나라도 실패하면 종료 코드 1.
+
 | 종료 코드 | 의미 |
 |----------|------|
 | `0` | 모든 인용 유효 |
@@ -191,7 +244,8 @@ npx vericontext verify workspace --root <dir> (--in-path <doc> | --text <text>) 
 npx vericontext mcp
 ```
 
-stdio로 `vctx_cite`, `vctx_claim`, `vctx_verify_workspace` 제공.
+cite, claim, verify-workspace 기능을 stdio로 제공한다. 어떤 공식 설치 경로에도 포함되지
+않는다 — 지원되는 플러그인/스킬 설치는 [설치](#설치) 참고.
 
 ## GitHub Actions
 
@@ -218,7 +272,7 @@ npx vericontext verify workspace --root . --in-path README-ko.md --json
 raw 소스에서 claim을 보려면 `cat README-ko.md` 또는 GitHub에서 "Raw" 클릭.
 
 <!-- [[vctx-exists-dir:src/]] -->
-<!-- [[vctx:src/cli.ts#L1-L113@4df585c3]] -->
+<!-- [[vctx:src/cli.ts#L1-L129@d4b9cf34]] -->
 <!-- [[vctx:src/mcp/server.ts#L1-L74@649772e7]] -->
 <!-- [[vctx-missing:tmp-output]] -->
 
