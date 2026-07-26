@@ -7,6 +7,20 @@ async function readJson(rel: string): Promise<Record<string, unknown>> {
   return JSON.parse(await fs.readFile(path.resolve(rel), "utf8")) as Record<string, unknown>;
 }
 
+async function listFilesRecursive(root: string, dir: string = root): Promise<string[]> {
+  const entries = await fs.readdir(dir, { withFileTypes: true });
+  const files: string[] = [];
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...(await listFilesRecursive(root, full)));
+    } else if (entry.isFile()) {
+      files.push(path.relative(root, full));
+    }
+  }
+  return files.sort();
+}
+
 describe("version consistency", () => {
   it("agrees across package.json, both plugin manifests, and hooks/VERSION", async () => {
     const pkg = await readJson("package.json");
@@ -65,5 +79,28 @@ describe("generated skill copy", () => {
     const src = path.resolve("skills/vericontext/SKILL.md");
     const copy = path.resolve("plugins/vericontext/skills/vericontext/SKILL.md");
     expect(await fs.readFile(copy, "utf8")).toBe(await fs.readFile(src, "utf8"));
+  });
+
+  it("mirrors the entire source tree — same files, identical content, nothing extra", async () => {
+    // A single-file check (SKILL.md above) would still pass with the rest of
+    // the payload missing, stale, or padded with a stray file: `sync` copies
+    // the whole directory, so the test has to compare the whole directory,
+    // not just the one file every other assertion happens to touch.
+    const srcRoot = path.resolve("skills/vericontext");
+    const copyRoot = path.resolve("plugins/vericontext/skills/vericontext");
+
+    const srcFiles = await listFilesRecursive(srcRoot);
+    const copyFiles = await listFilesRecursive(copyRoot);
+
+    // Same file list in both directions: catches a file added to the source
+    // and never synced, a file deleted from the copy, and a stray file
+    // present only in the copy — all three are a mismatch here.
+    expect(copyFiles).toEqual(srcFiles);
+
+    for (const rel of srcFiles) {
+      const srcContent = await fs.readFile(path.join(srcRoot, rel), "utf8");
+      const copyContent = await fs.readFile(path.join(copyRoot, rel), "utf8");
+      expect(copyContent).toBe(srcContent);
+    }
   });
 });

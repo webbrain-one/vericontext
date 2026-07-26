@@ -20,6 +20,11 @@ jobs:
       - name: Plugin skill copy is in sync
         run: |
           npm run sync
-          git diff --exit-code -- plugins/vericontext
+          if [ -n "$(git status --porcelain -- plugins/vericontext)" ]; then
+            echo "plugins/vericontext is out of sync with skills/vericontext (new, changed, or untracked files below)." >&2
+            git status --porcelain -- plugins/vericontext >&2
+            echo "Run 'npm run sync' locally and commit the result." >&2
+            exit 1
+          fi
       - run: npm run verify
       - run: npm test
