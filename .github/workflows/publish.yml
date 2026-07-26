@@ -31,14 +31,7 @@ jobs:
           # the package's own floor stays at the `engines` field, and CI proves
           # it on Node 20.
           node-version: '24'
-          # DO NOT add `registry-url` here. It makes setup-node write an
-          # .npmrc containing `//registry.npmjs.org/:_authToken=` and set
-          # NODE_AUTH_TOKEN to the literal placeholder XXXXX-XXXXX-XXXXX-XXXXX
-          # when no token is supplied. npm then believes it holds a credential,
-          # authenticates with that dummy, is rejected, and reports a bare 404 —
-          # it never falls back to OIDC. Three releases failed this way before
-          # a preflight dump of the effective .npmrc showed it. registry.npmjs.org
-          # is npm's default registry, so the setting buys nothing here.
+          registry-url: 'https://registry.npmjs.org'
           # No dependency cache in a release build: a release should resolve
           # from the registry, not from whatever a previous run left behind.
           package-manager-cache: false
@@ -80,4 +73,4 @@ jobs:
             echo "--- effective .npmrc (values redacted) ---"
             sed -E 's/=.*/=<redacted>/' "$NPM_CONFIG_USERCONFIG"
           fi
-      - run: npm publish --access public --loglevel verbose
+      - run: npm publish --access public
