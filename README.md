@@ -84,12 +84,27 @@ codex plugin marketplace add amsminn/vericontext
 codex plugin add vericontext@vericontext
 ```
 
+**Before either hook does anything, the CLI has to be resolvable.** The plugin brings the
+skill and the hooks, not the `vericontext` binary they call. Hooks resolve a CLI in this
+order: `$VERICONTEXT_BIN`, then `vericontext` on `PATH` (`npm install -g vericontext`), then
+`npx -y vericontext@<the version the plugin pins>` as a no-install fallback. If none of those
+resolve, every hook loads, runs, and silently does nothing — no error, no output,
+indistinguishable from "no stale citations found." **As of this writing, `vericontext@0.2.0`
+is not yet published to npm**, so that fallback cannot resolve anything; a global or local
+(`$VERICONTEXT_BIN`) install is required until whichever version the plugin currently pins is
+live on the registry. Whenever you're unsure which case you're in, settle it yourself:
+
+```bash
+npx vericontext verify workspace --root . --all --json
+```
+
 The plugin installs the skill and three hooks: a citation reminder when a document is
 edited, rule propagation to documentation subagents, and workspace verification at the end
-of every turn. **On Claude Code, that's it** — nothing else to configure, no MCP server, no
-config editing.
+of every turn. **On Claude Code, that's it** — no MCP server, no other config, once the CLI
+prerequisite above is met.
 
-**On Codex, one more required step**, or none of that runs. Codex trust-gates plugin hooks
+**On Codex, there's a second, separate prerequisite** on top of the CLI one above, or none
+of that runs. Codex trust-gates plugin hooks
 per hook source, separately from installing the plugin: right after `codex plugin add`,
 every hook — including end-of-turn verification — is silently skipped, no error, no prompt,
 under `codex exec` or any other non-interactive invocation. To turn it on, open **one**

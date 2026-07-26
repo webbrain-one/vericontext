@@ -84,12 +84,28 @@ codex plugin marketplace add amsminn/vericontext
 codex plugin add vericontext@vericontext
 ```
 
-플러그인은 스킬과 세 가지 hook을 설치한다: 문서 수정 시 citation 리마인더, 문서 작업
-서브에이전트로의 규칙 전파, 턴이 끝날 때마다 실행되는 워크스페이스 검증. **Claude Code에서는
-그걸로 끝이다** — 그 외에 설정할 것은 없다, MCP 서버도, config 편집도 없다.
+**어느 hook이든 실제로 뭔가 하려면, 먼저 CLI를 찾을 수 있어야 한다.** 플러그인은 스킬과
+hook을 가져오지, hook이 호출하는 `vericontext` 바이너리 자체를 가져오지는 않는다. hook은
+CLI를 다음 순서로 찾는다: `$VERICONTEXT_BIN`, 그다음 `PATH`의 `vericontext`
+(`npm install -g vericontext`), 그다음 설치 없이 쓸 수 있는 대체 수단인
+`npx -y vericontext@<플러그인이 고정한 버전>`. 이 중 아무것도 못 찾으면 모든 hook이
+로드되고 실행은 되지만 조용히 아무 일도 하지 않는다 — 에러도 출력도 없이, "stale citation
+없음"과 구분이 안 된다. **지금 시점에 `vericontext@0.2.0`은 아직 npm에 올라가 있지 않아서**
+그 대체 수단이 아무것도 찾지 못한다 — 플러그인이 현재 고정한 버전이 레지스트리에 올라가기
+전까지는 전역 또는 로컬(`$VERICONTEXT_BIN`) 설치가 필요하다. 어느 쪽인지 헷갈리면 직접
+확인한다:
 
-**Codex에서는 추가로 반드시 필요한 단계가 하나 더 있다** — 안 하면 위 어느 것도 실행되지
-않는다. Codex는 hook 신뢰(trust)를 플러그인 설치와 별개로, hook 소스 단위로 게이팅한다.
+```bash
+npx vericontext verify workspace --root . --all --json
+```
+
+플러그인은 스킬과 세 가지 hook을 설치한다: 문서 수정 시 citation 리마인더, 문서 작업
+서브에이전트로의 규칙 전파, 턴이 끝날 때마다 실행되는 워크스페이스 검증. **Claude Code에서는,
+위 CLI 조건만 충족되면 그걸로 끝이다** — MCP 서버도, 다른 config도 없다.
+
+**Codex에서는 위 CLI 조건과는 별개로, 두 번째 필수 단계가 하나 더 있다** — 안 하면 위 어느
+것도 실행되지 않는다. Codex는 hook 신뢰(trust)를 플러그인 설치와 별개로, hook 소스 단위로
+게이팅한다.
 `codex plugin add` 직후에는 — 턴 종료 시 검증을 포함한 — 모든 hook이 `codex exec`를 비롯한
 모든 비대화형 실행에서 에러도 프롬프트도 없이 조용히 건너뛰어진다. 켜는 방법: 프로젝트
 디렉토리에서 대화형 `codex` 세션을 **한 번** 연다. 디렉토리가 이미 신뢰된 상태인지 여부와
