@@ -108,10 +108,18 @@ npx vericontext verify workspace --root . --all --json
 > `.agents/plugins/marketplace.json`. 중복이 아니다: 각 harness는 자신의 공식 경로만 읽고
 > 나머지는 무시한다.
 
-> **Codex 사용자:** 플러그인 hook은 trust-gated 상태다. 승인하기 전까지 Codex는 hook을
-> 조용히 건너뛴다 — `codex exec`에서는 에러도, 프롬프트도 없다. `codex plugin add` 이후
-> citation이 강제되지 않는다면 `~/.codex/config.toml`에
-> `[hooks.state."vericontext@vericontext:hooks/codex-hooks.json:..."]` 항목이 있는지 확인한다.
+> **Codex 사용자: 추가로 한 단계가 더 필요하다 — 안 하면 강제력이 아예 켜지지 않는다.**
+> Codex는 hook 신뢰(trust)를 플러그인 설치와 별개로, hook 소스 단위로 게이팅한다. `codex
+> plugin add` 직후에는 — 이 플러그인의 핵심인 턴 종료 시 검증을 포함한 — 모든 hook이
+> `codex exec`를 비롯한 모든 비대화형 실행에서 에러도 프롬프트도 없이 조용히 건너뛰어진다.
+> 켜는 방법: 신뢰된(trusted) 디렉토리에서 대화형 `codex` 세션을 한 번 연다. 디렉토리 신뢰
+> 프롬프트를 수락하면 Codex가 **"Hooks — N hooks need review"** 화면을 보여준다 — `t`를 눌러
+> 전부 신뢰하거나(또는 Enter로 하나씩 검토·신뢰). 이 최초 1회 승인이 있어야 이후의 모든
+> 세션 — `codex exec` 포함 — 에서 hook이 실제로 실행된다. 그 전까지는 자동이 아니다.
+> `codex plugin` 레벨의 trust 명령은 없다. 신뢰를 부여하기 전에 hook을 비대화형으로 실행하는
+> 유일한 방법은 `codex exec --dangerously-bypass-hook-trust`뿐이며, Codex 자신도 이를
+> "이미 hook 출처를 검증한 자동화 전용"이라고 문서화하고 있고, 이후 실행을 위한 신뢰를
+> 영속화하지도 않는다.
 
 ## 작동 방식
 
@@ -171,9 +179,16 @@ npx vericontext verify workspace --root <dir> (--in-path <doc> | --text <text>) 
 npx vericontext verify workspace --root <dir> --all [--json]
 ```
 
-`--all`은 `<dir>` 아래에서 vctx 토큰을 가진 모든 `.md` 파일을 검증한다. `node_modules`,
-`.git`, `dist`, `build`, `coverage`는 건너뛴다. `--in-path`, `--text`와는 함께 쓸 수 없다.
-문서 하나라도 실패하면 종료 코드 1.
+`--all`은 `<dir>` 아래에서 vctx 토큰을 가진 모든 `.md` 파일을 검증한다. 범위는 `<dir>`이
+git 워크트리인지에 따라 다르다:
+- **git 워크트리인 경우:** 프로젝트 자신의 `.gitignore`를 따른다 (추적된 파일 + `.gitignore`가
+  제외하지 않는 미추적 파일), 중첩된 저장소(submodule, vendored checkout) 경계에서 멈추며,
+  추적 중이더라도 `node_modules`, `.git`, `dist`, `build`, `coverage`는 항상 제외한다.
+- **git 워크트리가 아닌 경우** (`.git`이 없거나 `git`을 쓸 수 없는 경우): 위 다섯 디렉토리만
+  제외하는 단순 파일시스템 순회로 대체된다 — `.gitignore`는 참조하지 않는다.
+
+심볼릭 링크는 두 경우 모두 결정론적 해싱을 위해 건너뛴다. `--in-path`, `--text`와는 함께
+쓸 수 없다. 문서 하나라도 실패하면 종료 코드 1.
 
 | 종료 코드 | 의미 |
 |----------|------|

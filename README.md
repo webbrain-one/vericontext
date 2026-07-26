@@ -109,10 +109,19 @@ npx vericontext verify workspace --root . --all --json
 > `.agents/plugins/marketplace.json`. That is not a duplicate: each harness reads only its
 > own official path and ignores the other.
 
-> **Codex users:** plugin hooks are trust-gated. Until you approve them, Codex silently
-> skips them — no error, no prompt under `codex exec`. If citations are not being enforced
-> after `codex plugin add`, check that `~/.codex/config.toml` has
-> `[hooks.state."vericontext@vericontext:hooks/codex-hooks.json:..."]` entries.
+> **Codex users: one extra step, or enforcement never turns on.** Codex trust-gates plugin
+> hooks per hook source, separately from installing the plugin. Right after `codex plugin
+> add`, every hook — including the end-of-turn verification this plugin exists for — is
+> silently skipped, with no error and no prompt, under `codex exec` or any other
+> non-interactive invocation. To turn it on: open an interactive `codex` session once in a
+> trusted directory. After you accept the directory-trust prompt, Codex shows a **"Hooks — N
+> hooks need review"** screen; press `t` to trust all of them (or Enter to review and trust
+> them one at a time). That one-time approval is what makes every later session — including
+> `codex exec` — actually run the hook; it is not automatic before that. There is no
+> `codex plugin`-level trust command. The only non-interactive way to run hooks before
+> granting trust is `codex exec --dangerously-bypass-hook-trust`, which Codex itself
+> documents as for automation that already vets its hook sources, and which does not persist
+> trust for future runs.
 
 ## How It Works
 
@@ -172,8 +181,16 @@ npx vericontext verify workspace --root <dir> (--in-path <doc> | --text <text>) 
 npx vericontext verify workspace --root <dir> --all [--json]
 ```
 
-`--all` verifies every `.md` under `<dir>` that carries a vctx token, skipping
-`node_modules`, `.git`, `dist`, `build`, and `coverage`. Mutually exclusive with
+`--all` verifies every `.md` under `<dir>` that carries a vctx token. Coverage depends on
+whether `<dir>` is a git work tree:
+- **Git work tree:** follows the project's own `.gitignore` (tracked files, plus untracked
+  files `.gitignore` doesn't exclude), stops at nested repository boundaries (submodules,
+  vendored checkouts), and always excludes `node_modules`, `.git`, `dist`, `build`, and
+  `coverage` even if they're tracked.
+- **Not a git work tree** (no `.git`, or `git` unavailable): falls back to a plain filesystem
+  walk that excludes only those five directories — `.gitignore` is not consulted.
+
+Symlinks are skipped in both modes, for deterministic hashing. Mutually exclusive with
 `--in-path` and `--text`. Exit 1 if any document fails.
 
 | Exit code | Meaning |

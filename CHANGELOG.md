@@ -4,27 +4,39 @@
 
 ### Breaking
 
-- **Skill renamed** `vericontext-enforcer` → `vericontext`. Reinstall with
-  `npx skills add amsminn/vericontext --skill vericontext`.
+- **Skill renamed** `vericontext-enforcer` → `vericontext`. Existing installs do not migrate
+  themselves: remove the old skill first (`npx skills remove vericontext-enforcer`, or delete
+  its directory if you installed it manually) — otherwise both are installed at once, with
+  duplicate, conflicting citation instructions — then install the new one:
+  `npx skills add amsminn/vericontext --skill vericontext`, or switch to the plugin (see
+  Setup in the README).
 - **The `hooks:` block was removed from `SKILL.md` frontmatter.** Users who installed the
   skill via `npx skills add` into Claude Code lose the write-time reminder; install the
   plugin instead. Other agents never read that block, so nothing changes for them.
 - `skills/vericontext/hooks/` renamed to `skills/vericontext/git-hooks/`, to distinguish
-  git hook templates from the plugin's harness hooks.
+  git hook templates from the plugin's harness hooks. **No action required** if you already
+  copied `pre-commit`, `pre-push`, or `vctx-verify-docs` into your own repository's git
+  hooks — the rename moved only where a fresh install copies those files *from*; their
+  contents are unchanged, and your already-installed copies keep working as-is.
 
 ### Added
 
 - **Plugin distribution for Claude Code and Codex.** One plugin payload under
   `plugins/vericontext/`, reachable from each harness's own official marketplace path.
 - **`verify workspace --all`** — verifies every document under a root that carries a vctx
-  token, in one process.
-- **Automatic end-of-turn verification.** A `Stop` hook runs `--all` and hands failures back
-  to the agent, replacing the old "the agent is supposed to remember" workflow step.
+  token, in one process. In a git work tree, coverage follows the project's own `.gitignore`
+  and stops at nested repository boundaries; outside one, it falls back to excluding only
+  `node_modules`, `.git`, `dist`, `build`, and `coverage`. Symlinks are skipped in both modes.
+- **End-of-turn verification.** A `Stop` hook runs `--all` and hands failures back to the
+  agent, replacing the old "the agent is supposed to remember" workflow step. On Claude Code
+  this is automatic once the plugin is installed. **On Codex it is not automatic**: hooks are
+  trust-gated per hook source, and `codex exec` skips an untrusted hook silently until a
+  one-time interactive `codex` session grants trust (see the README's Codex note under Setup).
 
 ### Fixed
 
-- `scripts/verify-docs.sh` grepped for `[[vctx-` and therefore skipped documents whose only
-  tokens were code citations. `npm run verify`, CI, and the repo pre-commit hook all
+- `scripts/verify-docs.sh` grepped for `[​[vctx-` and therefore skipped documents whose
+  only tokens were code citations. `npm run verify`, CI, and the repo pre-commit hook all
   inherited that gap. Scanning now lives in the CLI with test coverage.
 - Git hook install instructions no longer assume `.git/hooks`, which git ignores entirely
   when `core.hooksPath` is set (#1).

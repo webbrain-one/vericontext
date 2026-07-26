@@ -49,6 +49,16 @@ vericontext/
 CI fails the build if the two ever drift. Edit `skills/vericontext/` and re-run `npm run sync`;
 never edit the copy under `plugins/` directly.
 
+**The two plugin manifests are deliberately asymmetric — do not "tidy" them into agreement.**
+`plugins/vericontext/.claude-plugin/plugin.json` must **not** declare a `hooks` key: Claude
+Code auto-discovers `hooks/hooks.json` by convention, and declaring the same path again makes
+Claude Code refuse to load the plugin at all ("Duplicate hooks file detected") — hit and fixed
+during Task 8's real install, see `tests/manifest-consistency.test.ts`. Conversely,
+`plugins/vericontext/.codex-plugin/plugin.json` **must** declare both `hooks` and `skills`
+explicitly: Codex has no auto-discovery for either, and an undeclared `skills/` is silently
+dropped, exactly like a symlinked one. `tests/manifest-consistency.test.ts` pins both sides of
+this asymmetry; a change that makes it fail is reintroducing the bug, not fixing a duplicate.
+
 ## Module Map
 
 | Module | File | Purpose |

@@ -218,6 +218,28 @@ describe("marketplace manifest consistency", () => {
   });
 });
 
+// The two plugin manifests look like they should agree, and they deliberately do not.
+// Claude Code auto-discovers hooks/hooks.json by convention -- a manifest.hooks entry
+// pointing at that same path collides with the auto-load and made a real `claude plugin
+// install` against this exact payload fail outright ("Duplicate hooks file detected"),
+// confirmed on the real Claude Code CLI, not just reasoned about. Codex has no such
+// auto-discovery for either hooks or skills, so its manifest must declare both explicitly --
+// an undeclared skills/ directory is silently dropped, the same failure mode as a symlinked
+// one. A future contributor "tidying" these two manifests into agreement would silently
+// reintroduce the install-blocking bug; this test is what makes that edit fail instead.
+describe("plugin manifest hook/skill declaration is intentionally asymmetric", () => {
+  it("Claude Code manifest has no `hooks` key -- declaring one collides with Claude Code's own hooks/hooks.json auto-discovery and breaks install", async () => {
+    const cc = await readJson("plugins/vericontext/.claude-plugin/plugin.json");
+    expect(cc.hooks).toBeUndefined();
+  });
+
+  it("Codex manifest declares both `hooks` and `skills` -- Codex has no auto-discovery convention for either, unlike Claude Code", async () => {
+    const codex = await readJson("plugins/vericontext/.codex-plugin/plugin.json");
+    expect(codex.hooks).toBe("./hooks/codex-hooks.json");
+    expect(codex.skills).toBe("./skills/");
+  });
+});
+
 describe("plugin does not register an MCP server", () => {
   it("declares no mcpServers key and ships no mcp config files", async () => {
     const cc = await readJson("plugins/vericontext/.claude-plugin/plugin.json");
