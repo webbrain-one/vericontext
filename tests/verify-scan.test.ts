@@ -260,6 +260,63 @@ describe("verifyWorkspaceAll", () => {
       expect(result.docs_total).toBe(0);
     });
   });
+
+  // git ls-files --cached --others still exits 0 and simply omits whatever untracked files
+  // are inside a directory it cannot open while walking for --others - a warning on stderr,
+  // not a fatal error. Left unread, that omission is indistinguishable from "there was
+  // nothing there", exactly the gap the rest of this describe block closes for tracked
+  // paths and unreadable directories found by the walk fallback. This is a real fixture
+  // (real git repo, real chmod 000 directory, a real untracked token-bearing document
+  // inside it), not an assertion against the parser: if a future git ever renames this
+  // warning, this test starts failing instead of the hole reopening silently.
+  it.skipIf(isRoot)(
+    "fails when an untracked document sits inside a directory git could not open while scanning for untracked files",
+    async () => {
+      await withTempDir(async (dir) => {
+        git(dir, ["init", "-q"]);
+        await write(dir, "src/keep.ts", "x\n");
+        await write(dir, "tracked.md", "<!-- [[vctx-exists-dir:src/]] -->\n");
+        git(dir, ["add", "tracked.md", "src/keep.ts"]);
+        await write(dir, "hidden/untracked.md", "<!-- [[vctx-exists-dir:src/]] -->\n");
+        await fs.chmod(path.join(dir, "hidden"), 0o000);
+        try {
+          const result = await verifyWorkspaceAll(dir);
+          expect(result.ok).toBe(false);
+          expect(result.docs.find((d) => d.path === "hidden")?.reason).toBe("unreadable");
+        } finally {
+          await fs.chmod(path.join(dir, "hidden"), 0o700);
+        }
+      });
+    },
+  );
+
+  it.skipIf(isRoot)(
+    "reports both the tracked file and the directory when a tracked document's directory becomes unreadable",
+    async () => {
+      // git's index still lists a tracked path regardless of the working tree's current
+      // permissions, so collectFromRelativePaths' own lstat failure names the file; git's
+      // separate --others directory walk also warns about the same directory it cannot
+      // open. Both are real, independent signals (a known-affected file vs. an
+      // unenumerable directory that might hide more), so both are expected to appear -
+      // not a bug to deduplicate away.
+      await withTempDir(async (dir) => {
+        git(dir, ["init", "-q"]);
+        await write(dir, "hidden/tracked.md", "<!-- [[vctx-exists-dir:.]] -->\n");
+        git(dir, ["add", "hidden/tracked.md"]);
+        await fs.chmod(path.join(dir, "hidden"), 0o000);
+        try {
+          const result = await verifyWorkspaceAll(dir);
+          expect(result.ok).toBe(false);
+          expect(result.docs.find((d) => d.path === "hidden/tracked.md")?.reason).toBe("unreadable");
+          expect(result.docs.find((d) => d.path === "hidden")?.reason).toBe("unreadable");
+          expect(result.docs_total).toBe(2);
+          expect(result.docs_failed).toBe(2);
+        } finally {
+          await fs.chmod(path.join(dir, "hidden"), 0o700);
+        }
+      });
+    },
+  );
 });
 
 describe("findVctxDocuments in a git work tree", () => {

@@ -14,7 +14,7 @@ This module contains two source files that work together:
 ### scan.ts
 
 <!-- [[vctx-exists-file:src/verify/scan.ts]] -->
-<!-- [[vctx:src/verify/scan.ts#L1-L193@b9ad0ab4]] -->
+<!-- [[vctx:src/verify/scan.ts#L1-L253@db661420]] -->
 
 Provides workspace-level document discovery. It exports:
 
@@ -27,23 +27,23 @@ Provides workspace-level document discovery. It exports:
   <!-- [[vctx:src/verify/scan.ts#L23-L26@92b8350e]] -->
 - **`scanVctxDocuments(root: string)`** -- the real discovery function: returns a `ScanResult`, choosing one of two discovery modes per call and reporting every unreadable path it hits along the way. `verifyWorkspaceAll` calls this, not `findVctxDocuments`, specifically so an unreadable subtree becomes a real failure instead of vanishing into "nothing to check".
 - **`findVctxDocuments(root: string)`** -- a thin wrapper kept for callers that only want the sorted array of relative paths (with forward slashes) and have no way to act on scan-level failures; it discards the `unreadable` list `scanVctxDocuments` produces.
-  <!-- [[vctx:src/verify/scan.ts#L166-L192@7d32fce4]] -->
+  <!-- [[vctx:src/verify/scan.ts#L219-L253@50b2df86]] -->
 
 **Discovery has two modes:**
 
-1. **Git mode.** `listGitCandidates` runs `git -C <root> ls-files --cached --others --exclude-standard -z -- "*.md"`, which lists every `.md` path git considers part of the project: tracked files plus untracked files that are not gitignored. This is why a brand-new, not-yet-committed document is still verified before it is ever staged, while anything a project's own `.gitignore` excludes -- build output, local scratch, agent-tooling planning notes, or whatever else a given repository chooses to ignore -- is excluded the same way git itself already excludes it. Output is NUL (`-z`) delimited and split on `\0`, so paths containing spaces or shell metacharacters survive intact; this does *not* cover non-UTF-8 filenames -- `execFile` hands back the subprocess output already decoded as a UTF-8 string, so invalid byte sequences become replacement characters, and the `lstat` that follows silently misses the real path. The candidate list is then filtered through `hasExcludedDirSegment`, which checks every directory segment of a path against `SCAN_EXCLUDED_DIRS` (so both `dist/a.md` and `pkg/dist/a.md` match on `dist`) -- so a file tracked under `dist/`, `build/`, or `coverage/` is excluded here exactly as the walk fallback would exclude it, on top of whatever `.gitignore` already excluded.
+1. **Git mode.** `listGitCandidates` runs `git -C <root> ls-files --cached --others --exclude-standard -z -- "*.md"` with `LC_ALL=C` pinned in its environment (spread from `process.env`, never replacing it wholesale -- an env object without `PATH` breaks git resolution entirely), which lists every `.md` path git considers part of the project: tracked files plus untracked files that are not gitignored. This is why a brand-new, not-yet-committed document is still verified before it is ever staged, while anything a project's own `.gitignore` excludes -- build output, local scratch, agent-tooling planning notes, or whatever else a given repository chooses to ignore -- is excluded the same way git itself already excludes it. Output is NUL (`-z`) delimited and split on `\0`, so paths containing spaces or shell metacharacters survive intact; this does *not* cover non-UTF-8 filenames -- `execFile` hands back the subprocess output already decoded as a UTF-8 string, so invalid byte sequences become replacement characters, and the `lstat` that follows silently misses the real path. The candidate list is then filtered through `hasExcludedDirSegment`, which checks every directory segment of a path against `SCAN_EXCLUDED_DIRS` (so both `dist/a.md` and `pkg/dist/a.md` match on `dist`) -- so a file tracked under `dist/`, `build/`, or `coverage/` is excluded here exactly as the walk fallback would exclude it, on top of whatever `.gitignore` already excluded.
    <!-- [[vctx:src/verify/scan.ts#L28-L35@ee37ba8c]] -->
-   <!-- [[vctx:src/verify/scan.ts#L100-L114@0e83f999]] -->
-   A path git lists that `lstat` or `readFile` then fails on -- removed from the working tree since it was staged, or permission denied -- is reported as unreadable rather than silently dropped from the result; a tracked symlink is still skipped silently, the same deliberate-skip reasoning the walk uses below.
+   <!-- [[vctx:src/verify/scan.ts#L146-L167@bc6a4518]] -->
+   A path git lists that `lstat` or `readFile` then fails on -- removed from the working tree since it was staged, or permission denied -- is reported as unreadable rather than silently dropped from the result; a tracked symlink is still skipped silently, the same deliberate-skip reasoning the walk uses below. Separately, git's own `--others` (untracked-file) scan can hit a directory it cannot open at all while walking the working tree -- reported only as a warning on `stderr` (`could not open directory '<path>/':`), never a fatal error, so `ls-files` still exits `0` and simply omits whatever untracked documents might be inside. `stderr` is captured alongside `stdout` specifically to parse that one warning (`parseUnreadableDirs`) rather than let it vanish; the named path is extracted and normalized the same way every other path here is (root-relative, forward slashes, no trailing slash, dropped if it falls under `SCAN_EXCLUDED_DIRS`), then reported as unreadable exactly like a tracked-but-unreadable file. This is the untracked counterpart to the previous sentence: a tracked document under such a directory is still named via its own failed `lstat`/`readFile`, so both can appear for the same underlying permission problem.
 2. **Filesystem-walk fallback.** `findVctxDocuments` falls back to the recursive walk whenever `listGitCandidates` returns `undefined` -- `root` is not inside a git work tree, `git` is not installed, or the command failed for any other reason.
-   <!-- [[vctx:src/verify/scan.ts#L166-L192@7d32fce4]] -->
+   <!-- [[vctx:src/verify/scan.ts#L219-L253@50b2df86]] -->
    The walk itself applies `SCAN_EXCLUDED_DIRS` directly during traversal, the same five directories git mode's candidate filter also excludes.
-   <!-- [[vctx:src/verify/scan.ts#L37-L87@a839e33d]] -->
+   <!-- [[vctx:src/verify/scan.ts#L43-L93@a839e33d]] -->
    Because both modes exclude that same set, and git mode additionally excludes whatever `.gitignore` covers, the walk is a strict superset of git mode: falling back can only ever surface more documents, never fewer. A directory the walk cannot `readdir` at all -- including the very first call, when `root` itself is unreadable -- and a `.md` file the walk can see but cannot `readFile` are both reported as unreadable for the same reason git mode's are: something this scan was told to check and could not, not something it chose to skip.
 
 Both modes converge on the same finishing checks before a path is reported: symlinks are skipped for determinism (the walk's traversal checks `entry.isSymbolicLink()` inline; git mode re-`lstat`s each candidate itself, since `git ls-files` also lists tracked symlinks), a candidate is kept only if reading it turns up `VCTX_TOKEN_PREFIX`, and paths are normalized to forward slashes. A caller cannot tell which mode ran except by which files appear -- and, now, cannot tell which mode reported an unreadable path except by inspecting the entries `verifyWorkspaceAll` folds into `docs`, either.
-<!-- [[vctx:src/verify/scan.ts#L37-L87@a839e33d]] -->
-<!-- [[vctx:src/verify/scan.ts#L116-L160@526250ec]] -->
+<!-- [[vctx:src/verify/scan.ts#L43-L93@a839e33d]] -->
+<!-- [[vctx:src/verify/scan.ts#L169-L213@526250ec]] -->
 
 ### workspace.ts
 
@@ -176,10 +176,13 @@ interface VerifyInput {
   not a failure to be confused with the two above.
 - A path this tool was told to check and could not read -- an unreadable directory
   anywhere in the tree (including the root itself, once past the `file_missing`/`not_dir`
-  check above), a `.md` file the walk can see but cannot read, or a path git's index lists
-  that no longer exists or cannot be read on disk -- is reported as `reason: "unreadable"`
-  and fails the run, the same as a document with a broken claim. Skipping a symlink is a
-  deliberate choice, not a failed read, and stays silent either way.
+  check above), a `.md` file the walk can see but cannot read, a path git's index lists
+  that no longer exists or cannot be read on disk, or a directory git's own `--others` scan
+  warns on `stderr` that it could not open (which would otherwise let an *untracked*
+  document underneath it disappear with no trace at all, since git never lists it in the
+  first place) -- is reported as `reason: "unreadable"` and fails the run, the same as a
+  document with a broken claim. Skipping a symlink is a deliberate choice, not a failed
+  read, and stays silent either way.
 
 ## Module boundaries
 
