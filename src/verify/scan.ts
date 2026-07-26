@@ -34,6 +34,21 @@ function hasExcludedDirSegment(relativePath: string): boolean {
   return segments.slice(0, -1).some((segment) => SCAN_EXCLUDED_DIRS.has(segment));
 }
 
+// True when `dirPath` itself has a `.git` entry, i.e. `dirPath` is a repository root of its
+// own (a submodule, a vendored checkout, anything with its own history) rather than an
+// ordinary directory of the repository being scanned. Existence only, not type: a normal
+// repository has `.git` as a directory, but a submodule's working tree has `.git` as a
+// *file* holding a gitdir pointer, so testing `isDirectory()` would miss exactly the
+// submodule case this exists to catch.
+async function isNestedRepoRoot(dirPath: string): Promise<boolean> {
+  try {
+    await fs.lstat(path.join(dirPath, ".git"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Recursively descends `dir`, reporting (via `problems`) every directory it cannot even
 // enumerate -- permission denied, or any other readdir failure -- as UnreadablePath. This is
 // "tried and failed", not "chose not to check": every file that might be inside such a
@@ -47,6 +62,15 @@ function hasExcludedDirSegment(relativePath: string): boolean {
 // sweepUnreadableDirs below) passes `undefined` because it already has its own candidate
 // list from git and only wants the directory-readability signal -- cheaply, without ever
 // touching a single file's contents.
+//
+// The two modes also differ on repository boundaries, deliberately, because they have
+// different notions of what "the project" is: git mode's sweep (found === undefined) stops
+// at a nested repository root (isNestedRepoRoot) because git mode's own candidate listing
+// never looks inside one either -- a submodule or vendored checkout is simply not part of
+// this repository's document set, so its being unreadable is not this scan's problem. The
+// non-git fallback has no enclosing repository to draw that line against; the whole tree
+// *is* the project, so it keeps descending unconditionally, .git entries and all. Do not
+// "fix" this into one shared rule -- the difference is intentional, not an oversight.
 async function walk(
   root: string,
   dir: string,
@@ -71,6 +95,9 @@ async function walk(
 
     if (entry.isDirectory()) {
       if (SCAN_EXCLUDED_DIRS.has(entry.name)) {
+        continue;
+      }
+      if (found === undefined && (await isNestedRepoRoot(absolutePath))) {
         continue;
       }
       await walk(root, absolutePath, found, problems);
@@ -120,6 +147,17 @@ async function sweepUnreadableDirs(root: string): Promise<UnreadablePath[]> {
   return problems;
 }
 
+// `git check-ignore`'s own, documented exit-code contract: 0 means at least one given path
+// is ignored, 1 means none of them are -- an entirely ordinary result (most unreadable
+// directories are not gitignored), not a failure. Anything else (git missing, a bad
+// invocation, a maxBuffer overrun, ...) means the command could not answer the question at
+// all, a materially different situation that collapsing onto "1" would hide. Exported and
+// pure specifically so this exact boundary is unit-testable without needing to force a real
+// git failure.
+export function classifyCheckIgnoreExit(code: unknown): "none-ignored" | "could-not-ask" {
+  return code === 1 ? "none-ignored" : "could-not-ask";
+}
+
 // Classifies each of the given root-relative directory paths as ignored by git (a place git
 // mode would never have looked, so its being unreadable is not this tool's problem) or not,
 // using a single batched `git check-ignore` call rather than one invocation per path. `--stdin
@@ -130,13 +168,15 @@ async function sweepUnreadableDirs(root: string): Promise<UnreadablePath[]> {
 // parsing. `-C root` matches every other git invocation in this file, so there is no risk of
 // resolving a path against the wrong base.
 //
-// git overloads this command's exit code: 0 means at least one path is ignored, 1 means none
-// of them are -- a completely ordinary result (most unreadable directories are not
-// gitignored), not a failure. Anything else (git failing to run at all, an unexpected error)
-// means this genuinely cannot answer the question. Per this file's own "report over silence"
-// rule, an unclassified path is treated exactly like "confirmed not ignored": nothing is
-// filtered out, so every sweep-found path still gets reported rather than silently dropped.
-async function findIgnoredPaths(root: string, candidatePaths: string[]): Promise<Set<string>> {
+// Returns undefined for "could not ask" rather than an empty Set, so the caller can tell
+// "confirmed nothing is ignored" apart from "no idea". This deliberately does *not* follow
+// this file's earlier "report over silence" default: reporting a sweep-found path here
+// requires having established that git mode really would have looked at it (in scope, not
+// ignored), and "could not ask" establishes neither. A false failure -- blocking work over a
+// directory this tool never actually confirmed was in scope -- is the direction this tool
+// must not drift, more so than staying silent about one unconfirmed path in an already rare
+// corner case (git having just answered `ls-files` successfully moments earlier).
+async function findIgnoredPaths(root: string, candidatePaths: string[]): Promise<Set<string> | undefined> {
   if (candidatePaths.length === 0) {
     return new Set();
   }
@@ -149,8 +189,9 @@ async function findIgnoredPaths(root: string, candidatePaths: string[]): Promise
   try {
     const { stdout } = await promise;
     return new Set(stdout.split("\0").filter((entry) => entry.length > 0));
-  } catch {
-    return new Set();
+  } catch (error) {
+    const code = (error as { code?: unknown }).code;
+    return classifyCheckIgnoreExit(code) === "none-ignored" ? new Set() : undefined;
   }
 }
 
@@ -253,12 +294,19 @@ export async function scanVctxDocuments(root: string): Promise<ScanResult> {
         resolvedRoot,
         sweepProblems.map((problem) => problem.path),
       );
-      for (const problem of sweepProblems) {
-        // A directory git itself would never have looked in (gitignored) failing to open
-        // is not this tool's problem to report -- the same reasoning SCAN_EXCLUDED_DIRS
-        // already gets for the candidate-file side of this function.
-        if (!ignored.has(problem.path)) {
-          problems.push(problem);
+      // `ignored === undefined` means check-ignore could not answer at all -- not "nothing
+      // is ignored". Reporting any of these here would mean failing over a path this tool
+      // never actually confirmed was even in git mode's scope, i.e. a false failure with
+      // nothing to do with the repository's documents; see findIgnoredPaths for why that
+      // outweighs staying silent in this already-rare case.
+      if (ignored !== undefined) {
+        for (const problem of sweepProblems) {
+          // A directory git itself would never have looked in (gitignored) failing to open
+          // is not this tool's problem to report -- the same reasoning SCAN_EXCLUDED_DIRS
+          // already gets for the candidate-file side of this function.
+          if (!ignored.has(problem.path)) {
+            problems.push(problem);
+          }
         }
       }
     }

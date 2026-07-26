@@ -14,7 +14,7 @@ This module contains two source files that work together:
 ### scan.ts
 
 <!-- [[vctx-exists-file:src/verify/scan.ts]] -->
-<!-- [[vctx:src/verify/scan.ts#L1-L284@ab6c6879]] -->
+<!-- [[vctx:src/verify/scan.ts#L1-L332@940bf00c]] -->
 
 Provides workspace-level document discovery. It exports:
 
@@ -25,15 +25,16 @@ Provides workspace-level document discovery. It exports:
 - **`UnreadablePath`** and **`ScanResult`** -- a path this scan was asked to check (a directory it descended into, or a file git's index says is tracked) but could not actually read, as opposed to one it chose not to read (a symlink, a non-`.md` file); `ScanResult` pairs the found document paths with the list of these.
   <!-- [[vctx:src/verify/scan.ts#L14-L21@5b4f2dab]] -->
   <!-- [[vctx:src/verify/scan.ts#L23-L26@92b8350e]] -->
+- **`classifyCheckIgnoreExit(code)`** -- `git check-ignore`'s own exit-code contract, pulled out as a small pure function so the boundary between "nothing is ignored" (exit `1`, ordinary) and "the command could not answer at all" (anything else) is unit-testable without needing to force a real git failure.
 - **`scanVctxDocuments(root: string)`** -- the real discovery function: returns a `ScanResult`, choosing one of two discovery modes per call and reporting every unreadable path it hits along the way. `verifyWorkspaceAll` calls this, not `findVctxDocuments`, specifically so an unreadable subtree becomes a real failure instead of vanishing into "nothing to check".
 - **`findVctxDocuments(root: string)`** -- a thin wrapper kept for callers that only want the sorted array of relative paths (with forward slashes) and have no way to act on scan-level failures; it discards the `unreadable` list `scanVctxDocuments` produces.
-  <!-- [[vctx:src/verify/scan.ts#L234-L284@7c21bb10]] -->
+  <!-- [[vctx:src/verify/scan.ts#L275-L332@7b2daabf]] -->
 
 **Discovery has two modes:**
 
 1. **Git mode.** `listGitCandidates` runs `git -C <root> ls-files --cached --others --exclude-standard -z -- "*.md"`, which lists every `.md` path git considers part of the project: tracked files plus untracked files that are not gitignored. This is why a brand-new, not-yet-committed document is still verified before it is ever staged, while anything a project's own `.gitignore` excludes -- build output, local scratch, agent-tooling planning notes, or whatever else a given repository chooses to ignore -- is excluded the same way git itself already excludes it. Output is NUL (`-z`) delimited and split on `\0`, so paths containing spaces or shell metacharacters survive intact; this does *not* cover non-UTF-8 filenames -- `execFile` hands back the subprocess output already decoded as a UTF-8 string, so invalid byte sequences become replacement characters, and the `lstat` that follows silently misses the real path. The candidate list is then filtered through `hasExcludedDirSegment`, which checks every directory segment of a path against `SCAN_EXCLUDED_DIRS` (so both `dist/a.md` and `pkg/dist/a.md` match on `dist`) -- so a file tracked under `dist/`, `build/`, or `coverage/` is excluded here exactly as the walk fallback would exclude it, on top of whatever `.gitignore` already excluded.
    <!-- [[vctx:src/verify/scan.ts#L28-L35@ee37ba8c]] -->
-   <!-- [[vctx:src/verify/scan.ts#L168-L182@0e83f999]] -->
+   <!-- [[vctx:src/verify/scan.ts#L209-L223@0e83f999]] -->
    A path git lists that `lstat` or `readFile` then fails on -- removed from the working tree since it was staged, or permission denied -- is reported as unreadable rather than silently dropped from the result; a tracked symlink is still skipped silently, the same deliberate-skip reasoning the walk uses below.
 
    git's candidate listing has no way to report a directory it could not even look inside
@@ -47,30 +48,49 @@ Provides workspace-level document discovery. It exports:
    unrelated warning containing the same words. A newline inside a directory name would
    have broken line-based parsing outright, with no fix available. Rather than harden a
    third leak in the same seam, the parse was deleted.
-   <!-- [[vctx:src/verify/scan.ts#L117-L121@fc1a2ccc]] -->
+
    In its place, `sweepUnreadableDirs` reuses the fallback walk's own `readdir`-failure
    detection (see below) to independently discover which directories under `root` cannot be
    enumerated at all -- parsing nothing, so none of the three defects above have anywhere to
    recur. This only runs, and costs anything, when git mode is active; it does not replace
-   or duplicate git's own candidate selection, which is unchanged. Because the sweep knows
-   nothing about `.gitignore`, a directory it flags might be one git mode would never have
-   looked in anyway (agent-tooling directories such as `.codex/`, `.claude/`, or `.omo/` are
-   commonly gitignored and commonly have odd permissions) -- reporting that as a failure
-   would be exactly the false-failure drift this tool must not have. `findIgnoredPaths`
-   asks git directly (`git check-ignore --stdin -z`, batched into one call, never invoked
-   when the sweep found nothing) rather than guessing or hardcoding any directory name; a
-   directory git confirms it ignores is dropped, everything else -- including anything
-   `check-ignore` itself fails to answer for -- is reported.
-   <!-- [[vctx:src/verify/scan.ts#L139-L155@e00ca98e]] -->
+   or duplicate git's own candidate selection, which is unchanged.
+   <!-- [[vctx:src/verify/scan.ts#L144-L148@fc1a2ccc]] -->
+   The sweep stops at a repository boundary while doing this: a directory containing its own
+   `.git` entry (`isNestedRepoRoot` -- an existence check, not a type check, since a
+   submodule's working tree has `.git` as a *file* holding a gitdir pointer, not a directory)
+   is another repository's root -- a submodule, a vendored checkout -- and git mode's own
+   candidate listing never looks inside one either, so its being unreadable is not this
+   scan's problem. Measured directly: a nested repository whose own subdirectory is
+   `chmod 000` is invisible to the outer repository's `ls-files` and *not* reported ignored
+   by `check-ignore` (it is simply out of scope, not gitignored), so without this the sweep
+   would wrongly fail the outer repository's verification over a directory it never actually
+   owns. The non-git fallback has no enclosing repository to draw this line against and
+   keeps descending through `.git` entries unconditionally -- see its own note below.
+   <!-- [[vctx:src/verify/scan.ts#L43-L50@c9fd2b0b]] -->
+   Because the sweep still knows nothing about `.gitignore`, a directory it flags (once past
+   the boundary check above) might still be one git mode would never have looked in anyway
+   (agent-tooling directories such as `.codex/`, `.claude/`, or `.omo/` are commonly
+   gitignored and commonly have odd permissions) -- reporting that as a failure would be
+   exactly the false-failure drift this tool must not have. `findIgnoredPaths` asks git
+   directly (`git check-ignore --stdin -z`, batched into one call, never invoked when the
+   sweep found nothing) rather than guessing or hardcoding any directory name. It returns
+   `undefined`, not an empty set, when `check-ignore` cannot answer at all (distinguished
+   from its ordinary "nothing is ignored" answer, exit `1`, via `classifyCheckIgnoreExit`) --
+   and an `undefined` result means none of that batch is reported. Confirming a directory is
+   both in scope and not ignored is required before failing over it; being unable to confirm
+   either is treated as "do not fail", not "fail to be safe", since a false failure over a
+   path this tool never actually confirmed was even its business is the direction this tool
+   must not drift toward.
+   <!-- [[vctx:src/verify/scan.ts#L179-L196@b8db7cb1]] -->
 2. **Filesystem-walk fallback.** `findVctxDocuments` falls back to the recursive walk whenever `listGitCandidates` returns `undefined` -- `root` is not inside a git work tree, `git` is not installed, or the command failed for any other reason.
-   <!-- [[vctx:src/verify/scan.ts#L234-L284@7c21bb10]] -->
+   <!-- [[vctx:src/verify/scan.ts#L275-L332@7b2daabf]] -->
    The walk itself applies `SCAN_EXCLUDED_DIRS` directly during traversal, the same five directories git mode's candidate filter also excludes.
-   <!-- [[vctx:src/verify/scan.ts#L50-L107@b8e30cec]] -->
-   Because both modes exclude that same set, and git mode additionally excludes whatever `.gitignore` covers, the walk is a strict superset of git mode: falling back can only ever surface more documents, never fewer. A directory the walk cannot `readdir` at all -- including the very first call, when `root` itself is unreadable -- and a `.md` file the walk can see but cannot `readFile` are both reported as unreadable for the same reason git mode's are: something this scan was told to check and could not, not something it chose to skip. The walk also serves git mode's readability sweep above, in a second mode that skips file contents entirely and only reports directory-level failures.
+   <!-- [[vctx:src/verify/scan.ts#L74-L134@035f151d]] -->
+   Because both modes exclude that same set, and git mode additionally excludes whatever `.gitignore` covers, the walk is a strict superset of git mode: falling back can only ever surface more documents, never fewer. A directory the walk cannot `readdir` at all -- including the very first call, when `root` itself is unreadable -- and a `.md` file the walk can see but cannot `readFile` are both reported as unreadable for the same reason git mode's are: something this scan was told to check and could not, not something it chose to skip. The walk also serves git mode's readability sweep above, in a second mode that skips file contents entirely and only reports directory-level failures -- and, unlike that sweep, applies no repository-boundary rule at all: there is no enclosing repository here, the whole tree *is* the project, so it keeps descending through `.git` entries unconditionally. The two modes differ here deliberately, not by oversight, because they have different notions of what "the project" is.
 
 Both modes converge on the same finishing checks before a path is reported: symlinks are skipped for determinism (the walk's traversal checks `entry.isSymbolicLink()` inline; git mode re-`lstat`s each candidate itself, since `git ls-files` also lists tracked symlinks), a candidate is kept only if reading it turns up `VCTX_TOKEN_PREFIX`, and paths are normalized to forward slashes. A caller cannot tell which mode ran except by which files appear -- and, now, cannot tell which mode reported an unreadable path except by inspecting the entries `verifyWorkspaceAll` folds into `docs`, either.
-<!-- [[vctx:src/verify/scan.ts#L50-L107@b8e30cec]] -->
-<!-- [[vctx:src/verify/scan.ts#L184-L228@526250ec]] -->
+<!-- [[vctx:src/verify/scan.ts#L74-L134@035f151d]] -->
+<!-- [[vctx:src/verify/scan.ts#L225-L269@526250ec]] -->
 
 ### workspace.ts
 
@@ -210,10 +230,19 @@ interface VerifyInput {
   the first place -- is reported as `reason: "unreadable"` and fails the run, the same as a
   document with a broken claim. Skipping a symlink is a deliberate choice, not a failed
   read, and stays silent either way.
-- An unreadable directory the sweep finds is only a failure if git does **not** ignore it:
-  `git check-ignore` is asked directly (batched, never guessed or hardcoded) before any such
+- An unreadable directory the sweep finds is only a failure if git mode would actually have
+  looked there: the sweep does not descend past a nested repository's own root (a
+  submodule, a vendored checkout -- anything with its own `.git` entry) at all, since git
+  mode's own candidate listing never looks inside one either, and `git check-ignore` is
+  asked directly (batched, never guessed or hardcoded) before any remaining unreadable
   directory is reported, so an unreadable `.gitignore`d directory -- agent-tooling
-  directories like `.codex/` or `.claude/` commonly are -- never becomes a false failure.
+  directories like `.codex/` or `.claude/` commonly are -- never becomes a false failure
+  either. The non-git fallback applies neither rule: it has no enclosing repository to draw
+  a boundary against, so it keeps descending unconditionally.
+- If `check-ignore` cannot answer at all (distinct from its ordinary exit-`1` "nothing is
+  ignored" answer, which is not an error), nothing from that batch is reported: failing over
+  a path this tool never actually confirmed was in scope and not ignored would itself be a
+  false failure, the direction this tool must not drift toward.
 
 ## Module boundaries
 

@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { findVctxDocuments } from "../src/verify/scan.js";
+import { classifyCheckIgnoreExit, findVctxDocuments } from "../src/verify/scan.js";
 
 function git(dir: string, args: string[]): void {
   execFileSync("git", ["-C", dir, ...args], { stdio: "ignore" });
@@ -369,6 +369,101 @@ describe("verifyWorkspaceAll", () => {
       });
     },
   );
+
+  // The predicate for "should the sweep report this" is not "is it gitignored" but "would
+  // git mode have looked there at all" - and git mode never looks inside a nested
+  // repository (a submodule, a vendored checkout, anything with its own .git). Measured
+  // directly before writing this test: `git ls-files` on the outer repo lists nothing from
+  // inside `inner/`, and `git check-ignore` reports `inner/locked` as NOT ignored (exit 1) -
+  // so without the boundary rule this would still (wrongly) be reported.
+  it.skipIf(isRoot)(
+    "does not fail when an unreadable directory is inside a nested repository",
+    async () => {
+      await withTempDir(async (dir) => {
+        git(dir, ["init", "-q"]);
+        await write(dir, "src/keep.ts", "x\n");
+        await write(dir, "top.md", "<!-- [[vctx-exists-dir:src/]] -->\n");
+        git(dir, ["add", "top.md", "src/keep.ts"]);
+        await write(dir, "inner/locked/untracked.md", "<!-- [[vctx-exists-dir:src/]] -->\n");
+        git(path.join(dir, "inner"), ["init", "-q"]);
+        await fs.chmod(path.join(dir, "inner", "locked"), 0o000);
+        try {
+          const result = await verifyWorkspaceAll(dir);
+          expect(result.ok).toBe(true);
+          expect(result.docs.some((d) => d.path.includes("inner"))).toBe(false);
+        } finally {
+          await fs.chmod(path.join(dir, "inner", "locked"), 0o700);
+        }
+      });
+    },
+  );
+
+  // Direct contrast with the nested-repository case above, using the same shape of fixture:
+  // an unreadable directory that is NOT inside any nested repository must still fail. The
+  // boundary rule must be scoped to actual repository boundaries, not swallow unreadable
+  // directories generally.
+  it.skipIf(isRoot)(
+    "still fails when an unreadable directory in the outer repository is not part of a nested repository",
+    async () => {
+      await withTempDir(async (dir) => {
+        git(dir, ["init", "-q"]);
+        await write(dir, "src/keep.ts", "x\n");
+        await write(dir, "top.md", "<!-- [[vctx-exists-dir:src/]] -->\n");
+        git(dir, ["add", "top.md", "src/keep.ts"]);
+        await write(dir, "locked/untracked.md", "<!-- [[vctx-exists-dir:src/]] -->\n");
+        await fs.chmod(path.join(dir, "locked"), 0o000);
+        try {
+          const result = await verifyWorkspaceAll(dir);
+          expect(result.ok).toBe(false);
+          expect(result.docs.find((d) => d.path === "locked")?.reason).toBe("unreadable");
+        } finally {
+          await fs.chmod(path.join(dir, "locked"), 0o700);
+        }
+      });
+    },
+  );
+
+  // The non-git fallback has no enclosing repository, so it has no boundary to respect: a
+  // .git entry is just an ordinary (excluded-by-name only via SCAN_EXCLUDED_DIRS' own ".git"
+  // entry, which matters for a *directory* named ".git", not a file) part of the tree, and
+  // an unreadable directory underneath one must still be found and reported, unlike git
+  // mode's sweep above.
+  it.skipIf(isRoot)(
+    "the non-git fallback still reports an unreadable directory even inside a nested .git-bearing directory",
+    async () => {
+      await withTempDir(async (dir) => {
+        // No `git(dir, ["init", "-q"])` here - deliberately outside a git work tree, so
+        // scanVctxDocuments falls back to the walk.
+        await write(dir, "top.md", "<!-- [[vctx-exists-dir:sub/]] -->\n");
+        await write(dir, "sub/locked/placeholder.md", "x\n");
+        // A `.git` file (not a directory) makes `sub` look like a submodule's working tree
+        // without actually being tracked by any repository - proving the fallback applies
+        // no boundary logic at all, not just that it never happens to trigger one.
+        await fs.writeFile(path.join(dir, "sub", ".git"), "gitdir: ../elsewhere\n", "utf8");
+        await fs.chmod(path.join(dir, "sub", "locked"), 0o000);
+        try {
+          const result = await verifyWorkspaceAll(dir);
+          expect(result.ok).toBe(false);
+          expect(result.docs.find((d) => d.path === "sub/locked")?.reason).toBe("unreadable");
+        } finally {
+          await fs.chmod(path.join(dir, "sub", "locked"), 0o700);
+        }
+      });
+    },
+  );
+});
+
+describe("classifyCheckIgnoreExit", () => {
+  it("treats exit code 1 as the ordinary 'nothing is ignored' result, not a failure", () => {
+    expect(classifyCheckIgnoreExit(1)).toBe("none-ignored");
+  });
+
+  it("treats any other exit code, or a non-numeric error code, as 'could not ask'", () => {
+    expect(classifyCheckIgnoreExit(0)).toBe("could-not-ask");
+    expect(classifyCheckIgnoreExit(128)).toBe("could-not-ask");
+    expect(classifyCheckIgnoreExit("ENOENT")).toBe("could-not-ask");
+    expect(classifyCheckIgnoreExit(undefined)).toBe("could-not-ask");
+  });
 });
 
 describe("findVctxDocuments in a git work tree", () => {
