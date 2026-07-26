@@ -29,25 +29,40 @@ Run verification manually at the end of a task:
 npx vericontext verify workspace --root . --all --json
 ```
 
-### Optional: register the MCP server
+## Agents that take a rules file instead of a skill
 
-Some agents — Cursor, Windsurf, OpenCode — install this as a rules file rather than
-as a skill, and get no hooks from us. For those, registering the MCP server puts
-`vctx_cite`, `vctx_claim` and `vctx_verify_workspace` in the agent's tool list, where
-they are visible at the moment it decides what to do:
+Cursor, Windsurf and OpenCode load project instructions as a rules file, not as a
+skill, and receive no hooks. Everything reaches them as text, so write the workflow
+into the rules file itself rather than expecting the agent to infer it. Paste this
+into `.cursor/rules/`, `.windsurf/rules/`, or your OpenCode project rules:
 
-```json
-{ "mcpServers": { "vericontext": { "command": "npx", "args": ["-y", "vericontext", "mcp"] } } }
+```markdown
+## Documentation citations (vericontext)
+
+When a document claims something about a file, that claim must be verifiable.
+
+- Never write or edit a citation token by hand — always generate it:
+  - Code span: `npx -y vericontext cite --root . --path <file> --start-line <n> --end-line <m>`
+  - Directory:  `npx -y vericontext claim --root . --path <dir>/ --kind exists-dir`
+- Before you finish a task that touched any `.md`, run:
+  `npx -y vericontext verify workspace --root . --all --json`
+  A non-zero exit means at least one document now lies about the code. Fix it before
+  you report the task complete.
 ```
 
-Be clear about what this buys. It improves **discoverability**, not enforcement — a
-registered tool is easier for an agent to reach for than an instruction it has to
-remember, but nothing about it makes the agent call it. The mechanical gates are the
-plugin's hooks and the git hook in section 3.6 of `SKILL.md`, and neither uses MCP.
+There is no tool registration to install. Every one of these agents can run a shell
+command, and the CLI is the whole interface — a citation generated this way is
+byte-identical to one produced under Claude Code or Codex.
 
-The plugin itself registers no MCP server: hooks cannot call MCP tools, so the CLI is
-required there regardless. Whether to keep the `mcp` subcommand at all is open —
-see https://github.com/amsminn/vericontext/issues/4.
+Understand what this does and does not give you. It is **advisory**: it depends on the
+agent following its rules file. The mechanical gates are the plugin's hooks and the git
+hook in section 3.6 of `SKILL.md`. If you want a real gate on these agents, install the
+git hook — it runs on commit regardless of which agent wrote the document, and it is the
+only enforcement that does not depend on the agent cooperating.
+
+> vericontext shipped an MCP server through 0.2.x. It was removed in 0.3.0: it could
+> only ever be advisory, since hooks cannot call MCP tools, so it duplicated the shell
+> CLI's reach without adding a gate. See `docs/adr/0002-cli-is-the-interface-mcp-is-not.md`.
 
 ## CI gating
 

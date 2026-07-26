@@ -240,8 +240,13 @@ describe("plugin manifest hook/skill declaration is intentionally asymmetric", (
   });
 });
 
-describe("plugin does not register an MCP server", () => {
-  it("declares no mcpServers key and ships no mcp config files", async () => {
+// MCP was removed in 0.3.0 (docs/adr/0002-cli-is-the-interface-mcp-is-not.md). It could
+// only ever be advisory — hooks cannot call MCP tools — so it duplicated the shell CLI's
+// reach without adding enforcement, in a tool whose whole claim is that advice does not
+// hold. This guards the removal from being quietly undone: re-adding a server means
+// re-opening that ADR, not just re-adding a file.
+describe("no MCP surface anywhere", () => {
+  it("neither plugin manifest registers a server and no mcp config ships", async () => {
     const cc = await readJson("plugins/vericontext/.claude-plugin/plugin.json");
     const codex = await readJson("plugins/vericontext/.codex-plugin/plugin.json");
     expect(cc.mcpServers).toBeUndefined();
@@ -249,6 +254,24 @@ describe("plugin does not register an MCP server", () => {
     for (const f of ["plugins/vericontext/.mcp.json", "plugins/vericontext/.codex-mcp.json"]) {
       await expect(fs.stat(path.resolve(f))).rejects.toThrow();
     }
+  });
+
+  it("the CLI exposes no mcp subcommand and the package carries no MCP dependency", async () => {
+    const pkg = await readJson("package.json");
+    const deps = [
+      ...Object.keys((pkg.dependencies ?? {}) as Record<string, string>),
+      ...Object.keys((pkg.devDependencies ?? {}) as Record<string, string>),
+    ];
+    expect(deps).not.toContain("@modelcontextprotocol/sdk");
+    expect(deps).not.toContain("zod");
+    expect(pkg.keywords).not.toContain("mcp");
+
+    // Assert against the built CLI rather than the source: the shipped artifact is what
+    // a user's `npx vericontext mcp` would reach, and a stale dist is exactly the drift
+    // worth catching.
+    const help = await fs.readFile(path.resolve("dist/cli.js"), "utf8");
+    expect(help).not.toContain("Run MCP server over stdio");
+    await expect(fs.stat(path.resolve("src/mcp"))).rejects.toThrow();
   });
 });
 
@@ -357,7 +380,7 @@ describe("skill copy comparison — symlink and executable-bit handling", () => 
     // symlinks correctly, so a hand-built stand-in exercises the fallback
     // that a blind Dirent would otherwise require: classifyRaw must still
     // resolve the true kind via `lstat` on the path itself.
-    await withTempTrees(async (src, copy) => {
+    await withTempTrees(async (_src, copy) => {
       await fs.mkdir(copy, { recursive: true });
       await fs.writeFile(path.join(copy, "a.md"), "hi\n", "utf8");
       const linkPath = path.join(copy, "stray-link.md");

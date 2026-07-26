@@ -18,30 +18,26 @@ src/
     claim.ts        Structure claim rendering, regex parsing, generation, verification
   verify/           Workspace-level verification pipeline
     workspace.ts    Reads a document, extracts all VCC tokens, verifies each one
-  mcp/              MCP (Model Context Protocol) stdio server adapter
-    server.ts       Exposes cite/claim/verify as MCP tools over stdio
 ```
 
 <!-- [[vctx-exists-dir:src/core/]] -->
 <!-- [[vctx-exists-dir:src/cite/]] -->
 <!-- [[vctx-exists-dir:src/verify/]] -->
-<!-- [[vctx-exists-dir:src/mcp/]] -->
 
 ## Module Descriptions
 
 ### `cli.ts`
 
-<!-- [[vctx:src/cli.ts#L1-L129@d4b9cf34]] -->
+<!-- [[vctx:src/cli.ts#L1-L124@29cce943]] -->
 
 The CLI entry point. Uses the `commander` library to register four top-level commands:
 
 - **`cite`** -- generates a `[[vctx:path#Lstart-Lend@hash8]]` citation token for a given file and line range.
 - **`claim`** -- generates a `[[vctx-kind:path]]` structure claim token asserting a path exists, is a file, is a directory, or is missing.
 - **`verify workspace`** -- reads a document (by file path or inline text), extracts all embedded VCC tokens, and verifies each one against the current workspace state.
-- **`mcp`** -- starts the MCP stdio server.
 
 Every command accepts `--root` (repository root) and `--json` (machine-readable output). The CLI is a thin adapter: it parses arguments, delegates to feature modules, and sets exit codes.
-<!-- [[vctx:src/cli.ts#L30-L123@7dfbbf3a]] -->
+<!-- [[vctx:src/cli.ts#L29-L118@e32a6b5d]] -->
 
 ### `types.ts`
 
@@ -135,28 +131,10 @@ Orchestrates end-to-end verification of a document against the workspace:
   - Returns a `VerifyWorkspaceResult` with `ok` (true only if zero failures), `total`, `ok_count`, `fail_count`, and per-claim `results`.
   <!-- [[vctx:src/verify/workspace.ts#L41-L86@bf6e3670]] -->
 
-### `mcp/` -- MCP Server Adapter
-
-<!-- [[vctx-exists-dir:src/mcp/]] -->
-
-#### `mcp/server.ts`
-
-<!-- [[vctx:src/mcp/server.ts#L1-L74@649772e7]] -->
-
-Exposes the same three operations as the CLI through the Model Context Protocol over stdio:
-
-- **`vctx_cite`** -- calls `generateCitation` with `root`, `path`, `start_line`, `end_line`.
-- **`vctx_claim`** -- calls `generateStructureClaim` with `root`, `kind`, `path`.
-- **`vctx_verify_workspace`** -- calls `verifyWorkspace` with `root`, `in_path`, `text`.
-
-All tool responses are returned as JSON text payloads via the `textJson` helper.
-<!-- [[vctx:src/mcp/server.ts#L17-L74@9d9bf659]] -->
-
 ## Data Flow
 
-1. **User invokes CLI or MCP tool** -- `cli.ts` parses arguments; `mcp/server.ts` receives MCP requests. Both are thin adapters.
+1. **User invokes the CLI** -- `cli.ts` parses arguments. It is the only adapter; there is no second entry point.
    <!-- [[vctx-exists-file:src/cli.ts]] -->
-   <!-- [[vctx-exists-file:src/mcp/server.ts]] -->
 2. **Path resolution** -- every path-bearing operation calls `resolveUnderRoot()` to normalize and jail the path under root.
    <!-- [[vctx:src/core/pathing.ts#L20-L44@1d752a72]] -->
 3. **Cite** -- `generateCitation()` reads the file via `readCanonicalText()`, hashes the line span, and renders the token.
@@ -168,7 +146,7 @@ All tool responses are returned as JSON text payloads via the `textJson` helper.
 
 ## Design Principles
 
-- **Thin adapters, rich core** -- CLI and MCP modules contain no business logic. All domain logic lives in `core/`, `cite/`, and `verify/`.
+- **Thin adapter, rich core** -- `cli.ts` contains no business logic. All domain logic lives in `core/`, `cite/`, and `verify/`, so any future adapter gets identical behavior for free.
 - **Result types over exceptions** -- domain functions return `{ ok: true, ... } | { ok: false, reason }` discriminated unions rather than throwing errors.
 - **Deterministic hashing** -- files are always read as strict UTF-8 with line endings normalized to `\n` before hashing, ensuring identical hashes across platforms.
 - **Root jail** -- all paths must be relative and must resolve within the given root directory. Absolute paths and `..` escapes are rejected.

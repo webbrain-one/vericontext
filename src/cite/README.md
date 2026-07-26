@@ -120,4 +120,4 @@ Both `citation.ts` and `claim.ts` return discriminated unions with `ok: true` fo
 
 - **Upstream dependency**: `src/core/` provides path resolution, file reading, and hashing.
 - **Downstream consumers**: `src/verify/` uses the parse functions (`parseCitations`, `parseStructureClaims`) to extract tokens from documents and verify them in bulk.
-- **Not in scope**: CLI argument parsing, MCP transport, and output formatting do not belong in this module.
+- **Not in scope**: CLI argument parsing and output formatting do not belong in this module.

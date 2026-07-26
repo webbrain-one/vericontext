@@ -101,7 +101,7 @@ npx vericontext verify workspace --root . --all --json
 
 플러그인은 스킬과 세 가지 hook을 설치한다: 문서 수정 시 citation 리마인더, 문서 작업
 서브에이전트로의 규칙 전파, 턴이 끝날 때마다 실행되는 워크스페이스 검증. **Claude Code에서는,
-위 CLI 조건만 충족되면 그걸로 끝이다** — MCP 서버도, 다른 config도 없다.
+위 CLI 조건만 충족되면 그걸로 끝이다** — 다른 config는 없다.
 
 **Codex에서는 위 CLI 조건과는 별개로, 두 번째 필수 단계가 하나 더 있다** — 안 하면 위 어느
 것도 실행되지 않는다. Codex는 hook 신뢰(trust)를 플러그인 설치와 별개로, hook 소스 단위로
@@ -238,15 +238,6 @@ npx vericontext verify workspace --root <dir> --all [--json]
 
 </details>
 
-### `mcp` — MCP 서버 실행
-
-```bash
-npx vericontext mcp
-```
-
-cite, claim, verify-workspace 기능을 stdio로 제공한다. 어떤 공식 설치 경로에도 포함되지
-않는다 — 지원되는 플러그인/스킬 설치는 [설치](#설치) 참고.
-
 ## GitHub Actions
 
 ```yaml
@@ -272,8 +263,7 @@ npx vericontext verify workspace --root . --in-path README-ko.md --json
 raw 소스에서 claim을 보려면 `cat README-ko.md` 또는 GitHub에서 "Raw" 클릭.
 
 <!-- [[vctx-exists-dir:src/]] -->
-<!-- [[vctx:src/cli.ts#L1-L129@d4b9cf34]] -->
-<!-- [[vctx:src/mcp/server.ts#L1-L74@649772e7]] -->
+<!-- [[vctx:src/cli.ts#L1-L124@29cce943]] -->
 <!-- [[vctx-missing:tmp-output]] -->
 
 ## 기여

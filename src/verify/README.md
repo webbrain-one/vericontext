@@ -251,4 +251,4 @@ interface VerifyInput {
 - **File canonicalization and SHA-256 hashing** are delegated to `src/core/`.
   <!-- [[vctx-exists-dir:src/core/]] -->
 - This module owns only the document-level scan-and-aggregate logic. It does not
-  define token formats, perform hashing itself, or handle CLI / MCP serialization.
+  define token formats, perform hashing itself, or handle CLI serialization.

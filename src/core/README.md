@@ -91,6 +91,5 @@ On success, returns both the `normalizedPath` (forward-slash-separated, relative
 ## Out of scope for this module
 
 - CLI option parsing and argument validation (handled by `src/cli.ts`).
-- MCP protocol transport and JSON-RPC framing (handled by `src/mcp/`).
 - Citation/claim string rendering and parsing (handled by `src/cite/`).
 - Document-wide verification and aggregation (handled by `src/verify/`).

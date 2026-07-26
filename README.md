@@ -100,8 +100,8 @@ npx vericontext verify workspace --root . --all --json
 
 The plugin installs the skill and three hooks: a citation reminder when a document is
 edited, rule propagation to documentation subagents, and workspace verification at the end
-of every turn. **On Claude Code, that's it** — no MCP server, no other config, once the CLI
-prerequisite above is met.
+of every turn. **On Claude Code, that's it** — no other config, once the CLI prerequisite
+above is met.
 
 **On Codex, there's a second, separate prerequisite** on top of the CLI one above, or none
 of that runs. Codex trust-gates plugin hooks
@@ -240,15 +240,6 @@ Symlinks are skipped in both modes, for deterministic hashing. Mutually exclusiv
 
 </details>
 
-### `mcp` — run as MCP server
-
-```bash
-npx vericontext mcp
-```
-
-Exposes the cite, claim, and verify-workspace operations over stdio. Not part of any
-documented setup path — see [Setup](#setup) for the supported plugin/skill install.
-
 ## GitHub Actions
 
 ```yaml
@@ -274,8 +265,7 @@ npx vericontext verify workspace --root . --in-path README.md --json
 To see how claims look in raw source, view this file with `cat README.md` or click "Raw" on GitHub.
 
 <!-- [[vctx-exists-dir:src/]] -->
-<!-- [[vctx:src/cli.ts#L1-L129@d4b9cf34]] -->
-<!-- [[vctx:src/mcp/server.ts#L1-L74@649772e7]] -->
+<!-- [[vctx:src/cli.ts#L1-L124@29cce943]] -->
 <!-- [[vctx-missing:tmp-output]] -->
 
 ## Contributing

@@ -22,8 +22,6 @@ src/
     claim.ts          Structure claim token rendering/parsing/generation/verification
   verify/             Document-level verification pipeline
     workspace.ts      Extracts all VCC tokens from a doc and verifies each
-  mcp/                Model Context Protocol stdio server
-    server.ts         Exposes cite/claim/verify as MCP tools
 ```
 
 <!-- [[vctx-exists-file:src/cli.ts]] -->
@@ -31,13 +29,12 @@ src/
 <!-- [[vctx-exists-dir:src/core/]] -->
 <!-- [[vctx-exists-dir:src/cite/]] -->
 <!-- [[vctx-exists-dir:src/verify/]] -->
-<!-- [[vctx-exists-dir:src/mcp/]] -->
 
 ## Where to Make Changes
 
 | Task | File(s) | Key Constraints |
 |------|---------|-----------------|
-| Add a CLI command or option | `src/cli.ts` | Keep the handler thin; delegate to a feature module. Use `withRootAndJson` for consistent `--root`/`--json` flags. | <!-- [[vctx:src/cli.ts#L30-L123@7dfbbf3a]] --> |
+| Add a CLI command or option | `src/cli.ts` | Keep the handler thin; delegate to a feature module. Use `withRootAndJson` for consistent `--root`/`--json` flags. | <!-- [[vctx:src/cli.ts#L29-L118@e32a6b5d]] --> |
 | Add or modify error reasons | `src/types.ts` | Add to the `ErrorReason` union. Update related result interfaces if needed. | <!-- [[vctx:src/types.ts#L1-L16@0a4e9d5a]] --> |
 | Add or modify result types | `src/types.ts` | Follow the `{ ok: true, ... } | { ok: false, reason }` discriminated union pattern. | <!-- [[vctx:src/types.ts#L37-L54@ef0400fb]] --> |
 | Change path resolution or safety | `src/core/pathing.ts` | The `resolveUnderRoot` function is the security boundary. Never allow absolute paths or `..` escapes. | <!-- [[vctx:src/core/pathing.ts#L20-L44@1d752a72]] --> |
@@ -49,7 +46,6 @@ src/
 | Change structure verification | `src/cite/claim.ts` | `verifyStructureKind` checks the filesystem using `lstat`. Handles `exists`, `exists-file`, `exists-dir`, `missing`. | <!-- [[vctx:src/cite/claim.ts#L54-L86@6f2e199a]] --> |
 | Change the verification pipeline | `src/verify/workspace.ts` | `verifyWorkspace` is fail-closed: `ok` is true only when all claims pass. Must produce summary counts. | <!-- [[vctx:src/verify/workspace.ts#L41-L86@bf6e3670]] --> |
 | Change document reading for verify | `src/verify/workspace.ts` | `readVerifyText` accepts exactly one of `inPath` or `text`, never both, never neither. | <!-- [[vctx:src/verify/workspace.ts#L18-L38@be0b2396]] --> |
-| Change MCP tool definitions | `src/mcp/server.ts` | Must register tools via `server.registerTool`. Input schemas use `zod`. Output is always JSON text via `textJson`. | <!-- [[vctx:src/mcp/server.ts#L17-L74@9d9bf659]] --> |
 
 ## Critical Invariants
 
@@ -70,12 +66,8 @@ These invariants must be preserved across all changes:
 5. **Fail-closed verification** -- `verifyWorkspace` returns `ok: true` only when every single claim passes. A single failure makes the entire result `ok: false`.
    <!-- [[vctx:src/verify/workspace.ts#L41-L86@bf6e3670]] -->
 
-6. **No business logic in adapters** -- `cli.ts` and `mcp/server.ts` are thin wiring layers. They parse input, delegate to feature modules, and format output. No hashing, file reading, or verification logic belongs in these files.
-   <!-- [[vctx:src/cli.ts#L12-L28@71431e17]] -->
-   <!-- [[vctx:src/mcp/server.ts#L11-L15@7642c05e]] -->
-
-7. **Single source of truth** -- the CLI and MCP server call the same underlying functions (`generateCitation`, `generateStructureClaim`, `verifyWorkspace`). Logic must never be duplicated between the two adapter layers.
-   <!-- [[vctx:src/mcp/server.ts#L1-L74@649772e7]] -->
+6. **No business logic in the adapter** -- `cli.ts` is a thin wiring layer. It parses input, delegates to feature modules, and formats output. No hashing, file reading, or verification logic belongs in it. The rule outlives the current single adapter: it is what makes a future one behave identically instead of drifting into a second implementation.
+   <!-- [[vctx:src/cli.ts#L11-L27@71431e17]] -->
 
 ## Token Formats
 
@@ -103,7 +95,7 @@ Regex: `STRUCTURE_REGEX` in `cite/claim.ts`
 
 ## Anti-Patterns to Avoid
 
-- **Do not duplicate logic between `cli.ts` and `mcp/server.ts`.** Both must call the same functions from `cite/` and `verify/`.
+- **Do not put logic in `cli.ts`.** It must call the same functions from `cite/` and `verify/` that any other caller would.
 - **Do not read files directly** in `cite/` or `verify/` without going through `core/file.ts` safeguards (symlink rejection, binary detection, strict UTF-8).
 - **Do not accept absolute paths.** The `resolveUnderRoot` function rejects them, and this is by design.
 - **Do not silently swallow verification failures.** Every parsed token must produce a result entry. The fail-closed design depends on this.
@@ -117,17 +109,15 @@ Regex: `STRUCTURE_REGEX` in `cite/claim.ts`
 - **Tests:** `npm run test` (uses vitest)
 - **Type check:** `npm run typecheck`
 - **Verify docs:** `npm run verify` (runs `vericontext verify workspace --root . --all --json`)
-- **MCP smoke test:** `npm run mcp:smoke`
 
 ## File-by-File Reference
 
 | File | Lines | Purpose |
 |------|-------|---------|
-| `src/cli.ts` | 129 | CLI entry point with `cite`, `claim`, `verify workspace`, `mcp` commands | <!-- [[vctx:src/cli.ts#L1-L129@d4b9cf34]] --> |
+| `src/cli.ts` | 124 | CLI entry point with `cite`, `claim`, `verify workspace` commands | <!-- [[vctx:src/cli.ts#L1-L124@29cce943]] --> |
 | `src/types.ts` | 73 | `ErrorReason`, `StructureKind`, `VerifyKind`, result interfaces | <!-- [[vctx:src/types.ts#L1-L73@1b30a2fa]] --> |
 | `src/core/file.ts` | 88 | `normalizeEol`, `readCanonicalText`, `hashSha256Hex`, `hashLineSpan` | <!-- [[vctx:src/core/file.ts#L1-L88@b703d4c1]] --> |
 | `src/core/pathing.ts` | 44 | `normalizePathForClaim`, `resolveUnderRoot` | <!-- [[vctx:src/core/pathing.ts#L1-L44@67843fbe]] --> |
 | `src/cite/citation.ts` | 91 | `CITATION_REGEX`, `renderCitation`, `parseCitations`, `generateCitation`, `verifyCitation` | <!-- [[vctx:src/cite/citation.ts#L1-L91@2f499224]] --> |
 | `src/cite/claim.ts` | 86 | `STRUCTURE_REGEX`, `parseStructureClaims`, `renderStructureClaim`, `generateStructureClaim`, `verifyStructureKind` | <!-- [[vctx:src/cite/claim.ts#L1-L86@767ec677]] --> |
-| `src/mcp/server.ts` | 74 | `textJson`, `runMcpServer` registering `vctx_cite`, `vctx_claim`, `vctx_verify_workspace` | <!-- [[vctx:src/mcp/server.ts#L1-L74@649772e7]] --> |
 | `src/verify/workspace.ts` | 179 | `readVerifyText`, `verifyWorkspace`, `verifyWorkspaceAll` | <!-- [[vctx:src/verify/workspace.ts#L1-L179@8f5640a2]] --> |

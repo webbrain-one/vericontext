@@ -11,4 +11,8 @@ coverage/
 .serena/
 .sisyphus/
 .superpowers/
-docs
+
+# docs/ is committed — it is the design SSOT. Only the agent-generated planning
+# scratch inside it is ignored. This was a bare `docs` until 0.3.0, which silently
+# ignored the whole tree and is why the design record lived in GitHub issues instead.
+docs/superpowers/

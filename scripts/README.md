@@ -5,13 +5,15 @@
 
 ## Files
 
-- `mcp-smoke.ts`: smoke-checks MCP stdio hygiene by launching `dist/cli.js mcp` and asserting stdout remains protocol-safe.
-<!-- [[vctx-exists-file:scripts/mcp-smoke.ts]] -->
+- `sync-plugin-skill.ts`: copies `skills/vericontext/` into
+  `plugins/vericontext/skills/vericontext/`, dereferencing symlinks, and writes
+  `hooks/VERSION`. The plugin's skill copy is generated output — this script is the only
+  thing allowed to write it.
 
 ## Usage
 
-- Run via `npm run mcp:smoke`.
-<!-- [[vctx:package.json#L33-L43@1d450741]] -->
+- Run via `npm run sync`. CI and the publish workflow re-run it and fail if the result
+  differs from what is committed, so drift cannot reach a release.
 - Scripts should be deterministic and CI-safe.
 
 ## Boundaries

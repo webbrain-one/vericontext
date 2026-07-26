@@ -4,7 +4,6 @@ import { Command } from "commander";
 
 import { generateCitation } from "./cite/citation.js";
 import { generateStructureClaim } from "./cite/claim.js";
-import { runMcpServer } from "./mcp/server.js";
 import { verifyWorkspace, verifyWorkspaceAll } from "./verify/workspace.js";
 
 declare const __VERSION__: string;
@@ -113,10 +112,6 @@ async function main(): Promise<void> {
     if (!result.ok) {
       process.exitCode = 1;
     }
-  });
-
-  program.command("mcp").description("Run MCP server over stdio").action(async () => {
-    await runMcpServer();
   });
 
   await program.parseAsync(process.argv);

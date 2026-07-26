@@ -7,12 +7,16 @@
 
 ## Output Hygiene
 
-For MCP stdio mode, protocol output and logs must be separated:
+stdout carries results; stderr carries everything else:
 
-- stdout: JSON-RPC protocol only.
+- stdout: the command's result, and nothing else. Under `--json` it must be a single
+  parseable document, because callers pipe it — the git hook, CI, and the plugin's
+  `Stop` hook all read it.
 - stderr: logs, diagnostics, and debug messages.
 
-Never print free-form logs to stdout in MCP server execution paths.
+Never print free-form logs to stdout. A stray line there does not look like a bug to
+the caller; it looks like malformed output from a tool that is supposed to be the
+authority on whether documentation is honest.
 
 ## Releasing
 
@@ -31,4 +35,4 @@ announcement point people at `claude plugin install` / `codex plugin add`.
 <!-- [[vctx:plugins/vericontext/hooks/vctx-hook.sh#L1-L174@1943c60f]] -->
 <!-- [[vctx:plugins/vericontext/hooks/VERSION#L1-L1@196666d6]] -->
 <!-- [[vctx:tests/manifest-consistency.test.ts#L180-L190@e716df2b]] -->
-<!-- [[vctx:package.json#L1-L56@8e5bbfd2]] -->
+<!-- [[vctx:package.json#L1-L52@cf310d32]] -->
