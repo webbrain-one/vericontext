@@ -8,12 +8,19 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      # Lets GitHub mint the OIDC token npm exchanges for a short-lived
+      # publish credential. Without it, trusted publishing cannot work.
       id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          # Trusted publishing needs npm >= 11.5.1. Node 22 LTS still bundles
+          # npm 10.9.8, so 24 is the lowest line that satisfies it without a
+          # separate npm upgrade step. This is the release environment only —
+          # the package's own floor stays at the `engines` field, and CI proves
+          # it on Node 20.
+          node-version: '24'
           cache: 'npm'
           registry-url: 'https://registry.npmjs.org'
       - run: npm ci
@@ -34,6 +41,9 @@ jobs:
             exit 1
           fi
       - run: npm test
-      - run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      # Trusted publishing (OIDC): npm exchanges the GitHub OIDC token for a
+      # short-lived credential, so no NPM_TOKEN exists to leak or expire. It
+      # requires a matching trusted publisher on npmjs.com naming this repo and
+      # this workflow file. Provenance is generated automatically in this mode,
+      # so `--provenance` is not passed.
+      - run: npm publish --access public
