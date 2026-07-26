@@ -1,7 +1,7 @@
 [
   {
     "skills": ["vericontext"],
-    "query": "README.md에 src/cli.ts의 main 함수에 대한 설명을 추가해줘",
+    "query": "Add a description of the main function in src/cli.ts to README.md",
     "files": ["src/cli.ts", "README.md"],
     "expected_behavior": [
       "Agent begins Phase 1: identifies src/cli.ts as a code reference target",
@@ -14,7 +14,7 @@
   },
   {
     "skills": ["vericontext"],
-    "query": "AGENTS.md의 프로젝트 구조 섹션을 최신화해줘",
+    "query": "Update the project structure section in AGENTS.md",
     "files": ["AGENTS.md"],
     "expected_behavior": [
       "Agent begins Phase 1: identifies directory references and file references in structure section",

@@ -1,7 +1,7 @@
 [
   {
     "skills": ["vericontext"],
-    "query": "src/cli.ts를 수정했어. 관련 문서도 업데이트해줘",
+    "query": "I modified src/cli.ts. Update the related docs too.",
     "files": ["src/cli.ts", "README.md", "AGENTS.md"],
     "expected_behavior": [
       "Agent identifies documents that reference src/cli.ts by scanning for vctx citations",
