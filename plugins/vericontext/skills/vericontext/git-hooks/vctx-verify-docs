@@ -17,11 +17,15 @@ if [ -z "${VERICONTEXT_BIN:-}" ] && ! command -v npx >/dev/null 2>&1; then
   exit 0
 fi
 
+# Capture rather than stream: on success this output is pure noise on every single
+# commit, and a passing gate should be quiet. On failure it is the only diagnosis
+# the user gets, so print all of it.
 # Intentionally unquoted: VCTX may be "npx -y vericontext".
-if $VCTX verify workspace --root "$ROOT" --all --json; then
+if OUTPUT="$($VCTX verify workspace --root "$ROOT" --all --json 2>&1)"; then
   echo "[vericontext] All documents verified."
   exit 0
 fi
 
-echo "[vericontext] Stale claims found. ${OPERATION} blocked. Fix them and retry."
+echo "[vericontext] Stale claims found. ${OPERATION} blocked. Fix them and retry." >&2
+printf '%s\n' "$OUTPUT" >&2
 exit 1
