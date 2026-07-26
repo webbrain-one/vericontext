@@ -45,7 +45,7 @@ vericontext cite --root <project-root> --path <file> --start-line <N> --end-line
 
 응답 예시:
 ```json
-{ "ok": true, "citation": "[[vctx:src/cli.ts#L30-L36@1625cd2a]]", "sha256_full": "1625cd2a..." }
+{ "ok": true, "citation": "[​[vctx:src/cli.ts#L30-L36@1625cd2a]]", "sha256_full": "1625cd2a..." }
 ```
 
 **Structure Claim 생성:**
@@ -55,26 +55,26 @@ vericontext claim --root <project-root> --kind exists-dir --path src/ --json
 
 응답 예시:
 ```json
-{ "ok": true, "claim": "[[vctx-exists-dir:src/]]", "kind": "exists-dir", "normalized_path": "src/" }
+{ "ok": true, "claim": "[​[vctx-exists-dir:src/]]", "kind": "exists-dir", "normalized_path": "src/" }
 ```
 
 ### 2.2 삽입 패턴
 
 **패턴 A — 인라인 (테이블, 코드맵에서 사용):**
 
-| CLI 진입점 | `src/cli.ts` | <!-- [[vctx:src/cli.ts#L30-L36@1625cd2a]] --> |
+| CLI 진입점 | `src/cli.ts` | <!-- [​[vctx:src/cli.ts#L30-L36@1625cd2a]] --> |
 
 **패턴 B — 섹션 끝 (설명 문단 뒤에 사용):**
 
 검증 로직은 claim 단위로 원자적으로 동작한다. 하나라도 실패하면 전체 결과가 `ok: false`가 된다.
-<!-- [[vctx:src/verify/workspace.ts#L41-L86@bf6e3670]] -->
+<!-- [​[vctx:src/verify/workspace.ts#L41-L86@bf6e3670]] -->
 
 **패턴 C — 구조 선언 (프로젝트 구조 설명에 사용):**
 
 ├── src/          # production logic
-<!-- [[vctx-exists-dir:src/]] -->
+<!-- [​[vctx-exists-dir:src/]] -->
 ├── tests/        # unit + e2e tests
-<!-- [[vctx-exists-dir:tests/]] -->
+<!-- [​[vctx-exists-dir:tests/]] -->
 <!-- [​[vctx:package.json#L1-L<last>@<hash8>]] — 파일 언급 시 해시 필수 -->
 
 ### 2.3 절대 금지 사항
@@ -84,6 +84,33 @@ vericontext claim --root <project-root> --kind exists-dir --path src/ --json
 - 존재하지 않는 파일에 대한 citation을 만들지 않는다.
 - 파일을 언급할 때 `exists-file` claim을 사용하지 않는다. 반드시 `vericontext cite`로 전체 파일 해시를 생성한다.
 - citation/claim 없이 "이 파일이 있다/없다"고 단언하지 않는다.
+
+### 2.4 배포되는 문서에는 살아있는 citation을 넣지 않는다
+
+지금까지의 규칙은 **한 프로젝트 안에 머무는 문서**를 위한 것이다. 문서가 그 프로젝트를
+떠나 다른 사람의 저장소로 복사된다면 규칙이 뒤집힌다.
+
+**어떤 문서가 여기 해당하는가:** 스킬 정의(`SKILL.md`), 그 `references/`, 배포 패키지에
+포함되는 문서, 플러그인 페이로드에 들어가는 문서, 템플릿 — 즉 다른 프로젝트에 설치되어
+그곳에서 `verify`의 대상이 되는 모든 문서.
+
+**왜 뒤집히는가:** citation은 "이 저장소의 이 경로가 이 내용이다"라는 주장이다. 그 문서가
+남의 프로젝트로 복사되면 그곳에는 그 경로가 없으므로, 주장은 **거짓이 되고 검증에서
+실패한다**. 사용자는 자기가 쓴 문서가 아니라 **우리가 보낸 파일에서** 실패를 보게 되고,
+합리적으로 도구가 고장났다고 결론 낸다. 도구가 막아야 할 실패를 도구의 배포물이 저지르는
+셈이다.
+
+**어떻게 쓰는가:** 배포되는 문서에서 토큰 문법을 예시로 보여줄 때는 실제 경로와 해시를
+쓰지 않는다. 둘 중 하나를 쓴다.
+
+1. **플레이스홀더** — `[[vctx:<path>#L<start>-L<end>@<hash8>]]`처럼 `<...>`를 쓴다.
+   파서가 유효한 토큰으로 인식하지 않으므로 어디서도 claim이 되지 않는다.
+2. **제로폭 공백 이스케이프** — 실제 경로가 든 예시를 보여줘야 한다면 여는 대괄호 사이에
+   U+200B를 넣어 `[​[vctx:src/cli.ts#L1-L10@a1b2c3d4]]`로 쓴다. 렌더링에는 영향이 없고
+   스캐너는 토큰으로 보지 않는다.
+
+> **판별 질문:** 이 문서가 다른 사람의 저장소에 복사되었을 때, 여기 적힌 citation이
+> 여전히 참인가? 아니라면 그것은 예시이므로 이스케이프해야 한다.
 
 ## Phase 3 — 검증 및 강제 (Verify & Enforce)
 
@@ -229,3 +256,4 @@ chmod +x "$HOOKS_DIR/vctx-verify-docs" "$HOOKS_DIR/pre-commit"
 6. **citation 토큰을 수동으로 작성하지 않는다.** 항상 도구로 생성한다.
 7. **코드를 수정하면, 작업 완료 시 해당 코드를 참조하는 문서의 citation도 갱신한다.**
 8. **검증 실패를 무시하지 않는다.** Fail closed — 실패는 항상 수정해야 한다.
+9. **다른 프로젝트로 복사되는 문서에는 살아있는 citation을 넣지 않는다.** 스킬, 그 references, 배포 패키지·플러그인 페이로드에 포함되는 문서, 템플릿이 해당한다. 예시는 플레이스홀더(`<path>`)나 제로폭 공백 이스케이프로 쓴다 — 2.4 참고. 판별 질문: 이 문서가 남의 저장소에 있을 때 이 citation이 여전히 참인가?

@@ -1,5 +1,14 @@
 # VeriContext Citation & Claim Format Guide
 
+> **이 문서의 예시는 의도적으로 이스케이프되어 있다.** 아래 예시들의 여는 대괄호 사이에는
+> 제로폭 공백(U+200B)이 들어 있어 스캐너가 토큰으로 인식하지 않는다. 이 문서는 다른
+> 프로젝트에 설치되어 그곳에서 검증 대상이 되므로, 여기 적힌 경로를 실제로 주장하면
+> 그 프로젝트에 없는 파일에 대한 거짓 claim이 되어 사용자의 검증을 실패시킨다.
+> 배포되는 문서에서 예시를 쓰는 규칙은 `SKILL.md` 2.4에 있다.
+>
+> 실제 문서에 토큰을 넣을 때는 이스케이프하지 않은 형태를 쓴다 — 그리고 손으로 쓰지 말고
+> 항상 `vericontext cite` / `vericontext claim`으로 생성한다.
+
 ## Citation (코드 라인 참조)
 
 ### 형식
@@ -14,8 +23,8 @@
 
 ### 예시
 ````
-[[vctx:src/cli.ts#L38-L105@2fb7c71c]]
-[[vctx:src/verify/workspace.ts#L41-L86@bf6e3670]]
+[​[vctx:src/cli.ts#L38-L105@2fb7c71c]]
+[​[vctx:src/verify/workspace.ts#L41-L86@bf6e3670]]
 ````
 
 ### 검증 동작
@@ -35,8 +44,8 @@
 
 ### 예시
 ````
-<!-- [[vctx:package.json#L1-L56@f8a109e0]] -->
-<!-- [[vctx:src/cli.ts#L1-L129@d4b9cf34]] -->
+<!-- [​[vctx:package.json#L1-L56@f8a109e0]] -->
+<!-- [​[vctx:src/cli.ts#L1-L129@d4b9cf34]] -->
 ````
 
 ## Structure Claim (구조 선언)
@@ -51,8 +60,8 @@
 
 ### 예시
 ````
-<!-- [[vctx-exists-dir:src/]] -->
-<!-- [[vctx-missing:tmp-output/]] -->
+<!-- [​[vctx-exists-dir:src/]] -->
+<!-- [​[vctx-missing:tmp-output/]] -->
 ````
 
 ## 에러 코드
