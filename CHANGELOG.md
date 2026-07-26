@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.2.0] - 2026-07-25
+## [0.2.0] - 2026-07-26
 
 ### Breaking
 
@@ -37,8 +37,24 @@
   one-time interactive `codex` session grants trust — measured as working whether or not the
   project directory was already trusted (see the README's Codex note under Setup).
 
+- **The skill is now written in English.** `SKILL.md` and its `references/` were Korean-only
+  while the README has always been English with `README-ko.md` alongside it — backwards, since
+  the skill is the piece that reaches every user's agent. Nothing about the rules changed, only
+  the language. `README-ko.md` remains the Korean README.
+
 ### Fixed
 
+- **The shipped skill no longer fails verification in your project.** `SKILL.md` and
+  `references/citation-format-guide.md` carried real citations pointing at *this* repository's
+  source files. Installed into another project and scanned, they reported six failures for
+  paths that project does not have — your first run failing on a file we shipped you. Every
+  example token in a distributed document is now escaped so it illustrates syntax without
+  asserting anything. The rule behind it is written into the skill itself (`SKILL.md` 2.4 and
+  Critical Rule 9), with the test for it: would this citation still be true in someone else's
+  repository?
+- **The git hook is quiet when it passes.** `vctx-verify-docs` streamed the full `--all` JSON
+  on every commit, so a passing gate printed kilobytes of noise. It now prints one line on
+  success and the whole report on stderr only when it blocks.
 - `scripts/verify-docs.sh` grepped for `[​[vctx-` and therefore skipped documents whose
   only tokens were code citations. `npm run verify`, CI, and the repo pre-commit hook all
   inherited that gap. Scanning now lives in the CLI with test coverage.

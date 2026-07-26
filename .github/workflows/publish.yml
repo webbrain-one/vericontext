@@ -2,6 +2,10 @@ name: Publish
 on:
   push:
     tags: ['v*']
+  # Manual trigger so a failed release can be retried, and so publish problems
+  # can be diagnosed without moving a tag. npm matches a trusted publisher on
+  # repository and workflow filename, not on what triggered the run.
+  workflow_dispatch:
 
 jobs:
   publish:
@@ -54,4 +58,19 @@ jobs:
       # requires a matching trusted publisher on npmjs.com naming this repo and
       # this workflow file. Provenance is generated automatically in this mode,
       # so `--provenance` is not passed.
-      - run: npm publish --access public
+      # Publishing auth failures surface as a bare 404, which is indistinguishable
+      # from a typo in the package name. These three facts separate the causes:
+      # whether the job can mint an OIDC token at all, what npm resolved as its
+      # registry, and whether anything wrote a credential into the effective
+      # .npmrc that npm would try before falling back to OIDC.
+      - name: Publish preflight
+        run: |
+          echo "OIDC request URL present: ${ACTIONS_ID_TOKEN_REQUEST_URL:+yes}${ACTIONS_ID_TOKEN_REQUEST_URL:-no}"
+          echo "npm: $(npm --version)  node: $(node --version)"
+          echo "registry: $(npm config get registry)"
+          echo "userconfig: ${NPM_CONFIG_USERCONFIG:-<unset>}"
+          if [ -n "${NPM_CONFIG_USERCONFIG:-}" ] && [ -f "$NPM_CONFIG_USERCONFIG" ]; then
+            echo "--- effective .npmrc (values redacted) ---"
+            sed -E 's/=.*/=<redacted>/' "$NPM_CONFIG_USERCONFIG"
+          fi
+      - run: npm publish --access public --loglevel verbose
