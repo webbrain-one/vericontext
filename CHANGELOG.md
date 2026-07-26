@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.1] - 2026-07-26
+
+### Fixed
+
+- **Restored MCP setup guidance for agents that only get a rules file.** 0.2.0 removed it
+  everywhere, on the assumption that `vericontext mcp` was on its way out. Tracing why the
+  server existed showed the assumption was too broad: Cursor, Windsurf and OpenCode install
+  this as rules text rather than as a skill and get no hooks, and for them a registered tool
+  in the tool list is a stronger affordance than an instruction they have to remember. The
+  guidance is back in `references/cross-agent-setup.md`, stated for what it is — improved
+  discoverability, not enforcement. The plugin still registers no MCP server, because hooks
+  cannot call MCP tools. Whether to keep the subcommand at all is open in #4.
+
 ## [0.2.0] - 2026-07-26
 
 ### Breaking
