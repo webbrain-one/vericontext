@@ -12,8 +12,14 @@ jobs:
       # publish credential. Without it, trusted publishing cannot work.
       id-token: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      # setup-node v6 is what npm's trusted-publishing guide specifies, and the
+      # version matters: v4 writes an .npmrc containing
+      # `_authToken=${NODE_AUTH_TOKEN}`, which with no token in the environment
+      # resolves to an empty credential. npm then tries that instead of falling
+      # back to OIDC and the publish fails with a 404 that looks like a missing
+      # package. Do not downgrade this.
+      - uses: actions/setup-node@v6
         with:
           # Trusted publishing needs npm >= 11.5.1. Node 22 LTS still bundles
           # npm 10.9.8, so 24 is the lowest line that satisfies it without a
@@ -21,8 +27,10 @@ jobs:
           # the package's own floor stays at the `engines` field, and CI proves
           # it on Node 20.
           node-version: '24'
-          cache: 'npm'
           registry-url: 'https://registry.npmjs.org'
+          # No dependency cache in a release build: a release should resolve
+          # from the registry, not from whatever a previous run left behind.
+          package-manager-cache: false
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
