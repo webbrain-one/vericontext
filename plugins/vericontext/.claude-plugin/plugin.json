@@ -9,6 +9,5 @@
   "homepage": "https://github.com/amsminn/vericontext",
   "repository": "https://github.com/amsminn/vericontext",
   "license": "MIT",
-  "keywords": ["documentation", "verification", "citation", "hash", "agents"],
-  "hooks": "./hooks/hooks.json"
+  "keywords": ["documentation", "verification", "citation", "hash", "agents"]
 }

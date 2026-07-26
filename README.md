@@ -70,57 +70,49 @@ The auth module handles login.
 
 ## Setup
 
-### Claude Code / Codex — plugin (recommended)
+**Claude Code**
 
-Claude Code:
 ```bash
 claude plugin marketplace add amsminn/vericontext
 claude plugin install vericontext@vericontext
 ```
 
-Codex:
+**Codex**
+
 ```bash
 codex plugin marketplace add amsminn/vericontext
 codex plugin add vericontext@vericontext
 ```
 
-The plugin brings the skill and the hooks. Once installed, the agent automatically:
-- Inserts `[[vctx:...]]` citations when referencing code in docs
-- Runs `vericontext verify workspace` at the end of each turn
-- Flags stale citations for update
+The plugin installs the skill and three hooks: a citation reminder when a document is
+edited, rule propagation to documentation subagents, and automatic whole-workspace
+verification at the end of every turn. Nothing else to configure — no MCP server, no
+config editing.
 
-### Other agents — skill only
+<details>
+<summary>Other agents (Cursor, Windsurf, Antigravity, OpenCode, …)</summary>
 
 ```bash
 npx skills add amsminn/vericontext --skill vericontext
 ```
 
-Auto-detects your agent (Claude Code, Codex, Antigravity, Cursor, Windsurf, OpenCode, ...) and installs to the right path. Supports [40+ agents](https://github.com/vercel-labs/skills). The skill carries the citation rules but no hooks, so enforcement is advisory — run verification manually at the end of a task:
+The skill carries the citation rules but no hooks, so enforcement is advisory. Run
+verification yourself at the end of a task:
 
 ```bash
 npx vericontext verify workspace --root . --all --json
 ```
 
-```bash
-# uninstall
-npx skills remove vericontext
-```
-
-<details>
-<summary>Manual install per agent</summary>
-
-The skill lives at `skills/vericontext/SKILL.md`. Copy it to the right place:
-
-| Agent | Skill path |
-|-------|-----------|
-| **Claude Code** | `.claude/skills/vericontext/` |
-| **Antigravity** | `~/.gemini/antigravity/skills/vericontext/` |
-| **Codex** | `.codex/skills/vericontext/` |
-| **Cursor** | `.cursor/rules/vericontext.mdc` |
-| **Windsurf** | `.windsurf/rules/vericontext.md` |
-| **OpenCode** | Project rules |
-
 </details>
+
+> The repository carries two marketplace manifests — `.claude-plugin/marketplace.json` and
+> `.agents/plugins/marketplace.json`. That is not a duplicate: each harness reads only its
+> own official path and ignores the other.
+
+> **Codex users:** plugin hooks are trust-gated. Until you approve them, Codex silently
+> skips them — no error, no prompt under `codex exec`. If citations are not being enforced
+> after `codex plugin add`, check that `~/.codex/config.toml` has
+> `[hooks.state."vericontext@vericontext:hooks/codex-hooks.json:..."]` entries.
 
 ## How It Works
 
@@ -176,6 +168,14 @@ npx vericontext claim --root <dir> --kind <kind> --path <path> [--json]
 npx vericontext verify workspace --root <dir> (--in-path <doc> | --text <text>) [--json]
 ```
 
+```bash
+npx vericontext verify workspace --root <dir> --all [--json]
+```
+
+`--all` verifies every `.md` under `<dir>` that carries a vctx token, skipping
+`node_modules`, `.git`, `dist`, `build`, and `coverage`. Mutually exclusive with
+`--in-path` and `--text`. Exit 1 if any document fails.
+
 | Exit code | Meaning |
 |-----------|---------|
 | `0` | All valid |
@@ -202,7 +202,8 @@ npx vericontext verify workspace --root <dir> (--in-path <doc> | --text <text>) 
 npx vericontext mcp
 ```
 
-Exposes `vctx_cite`, `vctx_claim`, `vctx_verify_workspace` over stdio.
+Exposes the cite, claim, and verify-workspace operations over stdio. Not part of any
+documented setup path — see [Setup](#setup) for the supported plugin/skill install.
 
 ## GitHub Actions
 

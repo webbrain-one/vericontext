@@ -70,57 +70,48 @@ VeriContext는 문서가 코드를 인용할 때 **SHA-256 해시를 박아넣�
 
 ## 설치
 
-### Claude Code / Codex — 플러그인 (권장)
+**Claude Code**
 
-Claude Code:
 ```bash
 claude plugin marketplace add amsminn/vericontext
 claude plugin install vericontext@vericontext
 ```
 
-Codex:
+**Codex**
+
 ```bash
 codex plugin marketplace add amsminn/vericontext
 codex plugin add vericontext@vericontext
 ```
 
-플러그인은 스킬과 hook을 함께 설치한다. 설치하면 에이전트가 자동으로:
-- 문서에서 코드를 참조할 때 `[[vctx:...]]` 인용 삽입
-- 턴이 끝날 때마다 `vericontext verify workspace` 실행
-- 오래된 인용 발견 시 업데이트 요청
+플러그인은 스킬과 세 가지 hook을 설치한다: 문서 수정 시 citation 리마인더, 문서 작업
+서브에이전트로의 규칙 전파, 턴이 끝날 때마다 실행되는 전체 워크스페이스 자동 검증.
+그 외에 설정할 것은 없다 — MCP 서버도, config 편집도 없다.
 
-### 다른 에이전트 — 스킬만
+<details>
+<summary>다른 에이전트 (Cursor, Windsurf, Antigravity, OpenCode, …)</summary>
 
 ```bash
 npx skills add amsminn/vericontext --skill vericontext
 ```
 
-사용 중인 에이전트(Claude Code, Codex, Antigravity, Cursor, Windsurf, OpenCode 등)를 자동 감지하고 알맞은 경로에 설치한다. [40개 이상의 에이전트](https://github.com/vercel-labs/skills) 지원. 스킬은 citation 규칙만 가지고 있고 hook은 없으므로 강제력이 없다 — 작업이 끝나면 직접 검증한다:
+스킬은 citation 규칙만 가지고 있고 hook은 없으므로 강제력이 없다. 작업이 끝나면
+직접 검증한다:
 
 ```bash
 npx vericontext verify workspace --root . --all --json
 ```
 
-```bash
-# 삭제
-npx skills remove vericontext
-```
-
-<details>
-<summary>에이전트별 수동 설치</summary>
-
-스킬은 `skills/vericontext/SKILL.md`에 있다. 에이전트에 맞는 경로에 복사:
-
-| 에이전트 | 스킬 경로 |
-|---------|-----------|
-| **Claude Code** | `.claude/skills/vericontext/` |
-| **Antigravity** | `~/.gemini/antigravity/skills/vericontext/` |
-| **Codex** | `.codex/skills/vericontext/` |
-| **Cursor** | `.cursor/rules/vericontext.mdc` |
-| **Windsurf** | `.windsurf/rules/vericontext.md` |
-| **OpenCode** | 프로젝트 rules |
-
 </details>
+
+> 이 저장소는 두 개의 마켓플레이스 매니페스트를 갖고 있다 — `.claude-plugin/marketplace.json`과
+> `.agents/plugins/marketplace.json`. 중복이 아니다: 각 harness는 자신의 공식 경로만 읽고
+> 나머지는 무시한다.
+
+> **Codex 사용자:** 플러그인 hook은 trust-gated 상태다. 승인하기 전까지 Codex는 hook을
+> 조용히 건너뛴다 — `codex exec`에서는 에러도, 프롬프트도 없다. `codex plugin add` 이후
+> citation이 강제되지 않는다면 `~/.codex/config.toml`에
+> `[hooks.state."vericontext@vericontext:hooks/codex-hooks.json:..."]` 항목이 있는지 확인한다.
 
 ## 작동 방식
 
@@ -176,6 +167,14 @@ npx vericontext claim --root <dir> --kind <kind> --path <path> [--json]
 npx vericontext verify workspace --root <dir> (--in-path <doc> | --text <text>) [--json]
 ```
 
+```bash
+npx vericontext verify workspace --root <dir> --all [--json]
+```
+
+`--all`은 `<dir>` 아래에서 vctx 토큰을 가진 모든 `.md` 파일을 검증한다. `node_modules`,
+`.git`, `dist`, `build`, `coverage`는 건너뛴다. `--in-path`, `--text`와는 함께 쓸 수 없다.
+문서 하나라도 실패하면 종료 코드 1.
+
 | 종료 코드 | 의미 |
 |----------|------|
 | `0` | 모든 인용 유효 |
@@ -202,7 +201,8 @@ npx vericontext verify workspace --root <dir> (--in-path <doc> | --text <text>) 
 npx vericontext mcp
 ```
 
-stdio로 `vctx_cite`, `vctx_claim`, `vctx_verify_workspace` 제공.
+cite, claim, verify-workspace 기능을 stdio로 제공한다. 어떤 공식 설치 경로에도 포함되지
+않는다 — 지원되는 플러그인/스킬 설치는 [설치](#설치) 참고.
 
 ## GitHub Actions
 
